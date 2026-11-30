@@ -1,3 +1,38 @@
+/* ==========================================================================
+   ÍNDICE DE ESTILOS - Víctimas del Diseño de Aplicaciones
+   ==========================================================================
+   1.   BASE Y CONFIGURACIÓN
+        1.1  Variables CSS (:root)
+        1.2  Reset y utilidades globales
+
+   2.   COMPONENTES REUTILIZABLES
+        2.1  Pantallas centradas y tarjetas base
+        2.2  Botones
+        2.3  Inputs y formularios
+
+   3.   LAYOUT DE LA APP
+        3.1  Contenedor principal y cabecera
+        3.2  Barra de navegación inferior fija
+
+   4.   VISTAS PRINCIPALES
+        4.1  Inicio: Tarjeta Hero y Mini-Grid (Próxima entrega / Exámenes)
+        4.2  Inicio: Desplegables de próximas fechas (Top 7)
+        4.3  Inicio: Píldora de avisos y Grid de módulos
+        4.4  Módulos y Comunidad: Pestañas, chips y listados
+        4.5  Módulos: Checklist de UTs
+        4.6  Ajustes: Selector de matrícula
+
+   5.   OVERLAYS Y FEEDBACK
+        5.1  Modales (Bottom Sheets)
+        5.2  Toast de notificaciones
+   ========================================================================== */
+
+
+/* ==========================================================================
+   1. BASE Y CONFIGURACIÓN
+   ========================================================================== */
+
+/* 1.1 Variables CSS (:root) */
 :root {
   --bg: #f6f4ef;
   --surface: #ffffff;
@@ -13,7 +48,13 @@
   --nav-h: 64px;
 }
 
-* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+/* 1.2 Reset y utilidades globales */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
@@ -21,11 +62,17 @@ body {
   color: var(--text);
   min-height: 100dvh;
   line-height: 1.35;
+  overflow-x: hidden;
 }
 
 .hidden { display: none !important; }
 
-/* Pantallas centradas (Carga, Login, Onboarding) */
+
+/* ==========================================================================
+   2. COMPONENTES REUTILIZABLES
+   ========================================================================== */
+
+/* 2.1 Pantallas centradas y tarjetas base */
 .center-screen {
   min-height: 100dvh;
   display: flex;
@@ -46,6 +93,7 @@ body {
   padding: 16px;
 }
 
+/* 2.2 Botones */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -67,6 +115,7 @@ body {
 .btn-sm { padding: 6px 12px; font-size: 12px; }
 .btn-full { width: 100%; }
 
+/* 2.3 Inputs y formularios */
 input, select, textarea {
   width: 100%;
   padding: 10px 12px;
@@ -78,7 +127,12 @@ input, select, textarea {
   font-family: inherit;
 }
 
-/* Layout App */
+
+/* ==========================================================================
+   3. LAYOUT DE LA APP
+   ========================================================================== */
+
+/* 3.1 Contenedor principal y cabecera */
 #screen-app {
   max-width: 540px;
   margin: 0 auto;
@@ -86,6 +140,7 @@ input, select, textarea {
   display: flex;
   flex-direction: column;
   padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px);
+  overflow-x: hidden;
 }
 
 .app-header {
@@ -127,26 +182,196 @@ input, select, textarea {
 .icon-btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.75; }
 
 .dot {
-  width: 7px; height: 7px; border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
   background: var(--border);
-  position: absolute; top: 2px; right: 2px;
+  position: absolute;
+  top: 2px;
+  right: 2px;
 }
 .dot.ok { background: var(--sage); }
 
-main { padding: 4px 14px 12px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+main {
+  padding: 4px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
 
-/* Vista Inicio (Pantalla única móvil) */
-.hero-card { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
-.eyebrow { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: var(--muted); text-transform: uppercase; }
-.hero-title { font-size: 15px; font-weight: 600; }
-.hero-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 2px; }
-.countdown { font-size: 28px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+/* 3.2 Barra de navegación inferior fija */
+.bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: center;
+  max-width: 540px;
+  margin: 0 auto;
+  z-index: 20;
+}
 
-.mini-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.mini-card { padding: 12px 14px; display: flex; flex-direction: column; gap: 3px; }
-.mini-card strong { font-size: 14px; }
-.mini-card span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-btn {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 0;
+}
 
+.nav-btn svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.75; }
+.nav-btn.active { color: var(--text); }
+
+.fab-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: none;
+  background: #4e5052;
+  color: #fff;
+  font-size: 26px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+  cursor: pointer;
+}
+
+
+/* ==========================================================================
+   4. VISTAS PRINCIPALES
+   ========================================================================== */
+
+/* 4.1 Inicio: Tarjeta Hero y Mini-Grid */
+.hero-card {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.hero-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.expand-hint { font-size: 11px; color: var(--muted); }
+.hero-title { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+
+.hero-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.countdown {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.mini-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.mini-card {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.mini-card strong {
+  font-size: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.mini-card span {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 4.2 Inicio: Desplegables de próximas fechas (Top 7) */
+.expand-list {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.expand-panel {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.expand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  padding: 5px 0;
+  border-bottom: 1px dashed #ece8df;
+}
+.expand-row:last-child { border-bottom: none; padding-bottom: 0; }
+
+.expand-row-main {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.expand-row-time {
+  font-size: 11.5px;
+  color: var(--muted);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 4.3 Inicio: Píldora de avisos y Grid de módulos */
 .alert-pill {
   background: var(--sand-bg);
   border: 1px solid #e6d7bd;
@@ -158,12 +383,30 @@ main { padding: 4px 14px 12px; display: flex; flex-direction: column; gap: 10px;
   font-size: 12.5px;
   cursor: pointer;
 }
-.alert-pill-text { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.alert-pill-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .badge-votes { font-size: 11px; font-weight: 700; color: var(--text); flex-shrink: 0; }
 
-.section-label { font-size: 11px; font-weight: 700; letter-spacing: 0.07em; color: var(--muted); margin-top: 4px; }
+.section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+  margin-top: 4px;
+}
 
-.modules-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.modules-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
 
 .mod-card {
   background: var(--surface);
@@ -173,6 +416,7 @@ main { padding: 4px 14px 12px; display: flex; flex-direction: column; gap: 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
   cursor: pointer;
   position: relative;
 }
@@ -196,105 +440,168 @@ main { padding: 4px 14px 12px; display: flex; flex-direction: column; gap: 10px;
 .progress-track { height: 6px; border-radius: 999px; background: #ece8df; overflow: hidden; }
 .progress-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
 
-/* Pestañas y listas */
+/* 4.4 Módulos y Comunidad: Pestañas, chips y listados */
 .tabs { display: flex; gap: 6px; background: #ece9e1; padding: 4px; border-radius: 12px; }
+
 .tab-btn {
-  flex: 1; border: none; background: transparent; padding: 7px 8px;
-  border-radius: 9px; font-size: 12.5px; font-weight: 600; color: var(--muted); cursor: pointer;
+  flex: 1;
+  border: none;
+  background: transparent;
+  padding: 7px 8px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
 }
 .tab-btn.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
 
 .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+
 .chip {
-  border: 1px solid var(--border); background: var(--surface); color: var(--muted);
-  border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
 }
 .chip.active { background: var(--text); color: #fff; border-color: var(--text); }
 
 .list { display: flex; flex-direction: column; gap: 8px; }
+
 .item-card {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
-  padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
+
 .item-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .item-title { font-size: 14px; font-weight: 600; }
 .item-meta { font-size: 11.5px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.tag { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--bg); color: var(--text); }
+
+.tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+}
 .tag-aviso { background: var(--sand-bg); color: #7a5420; }
 
 .vote-btn {
-  border: 1px solid var(--border); background: var(--bg); color: var(--text);
-  border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 700; cursor: pointer; flex-shrink: 0;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 .vote-btn.voted { background: var(--sage); color: #fff; border-color: var(--sage); }
 
-/* Checklist UT */
+/* 4.5 Módulos: Checklist de UTs */
 .ut-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 14px;
 }
+
 .ut-state {
-  border: none; border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+  border: none;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
 }
+
 .ut-pendiente { background: #ece9e1; color: var(--muted); }
 .ut-entregada { background: var(--sand-bg); color: #7a5420; }
 .ut-aprobada { background: var(--sage); color: #fff; }
 
-/* Barra inferior fija */
-.bottom-nav {
-  position: fixed;
-  left: 0; right: 0; bottom: 0;
+/* 4.6 Ajustes: Selector de matrícula */
+.mat-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   background: var(--surface);
-  border-top: 1px solid var(--border);
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.mat-check {
+  display: flex;
   align-items: center;
-  max-width: 540px;
-  margin: 0 auto;
-  z-index: 20;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
 }
+.mat-check input { width: 18px; height: 18px; accent-color: var(--sage); }
 
-.nav-btn {
-  background: transparent; border: none; color: var(--muted);
-  display: flex; flex-direction: column; align-items: center; gap: 3px;
-  font-size: 10.5px; font-weight: 600; cursor: pointer; padding: 4px 0;
-}
-.nav-btn svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.75; }
-.nav-btn.active { color: var(--text); }
 
-.fab-btn {
-  width: 46px; height: 46px; border-radius: 50%; border: none;
-  background: #4e5052; color: #fff; font-size: 26px; line-height: 1;
-  display: flex; align-items: center; justify-content: center;
-  margin: 0 auto; cursor: pointer;
-}
+/* ==========================================================================
+   5. OVERLAYS Y FEEDBACK
+   ========================================================================== */
 
-/* Modales */
+/* 5.1 Modales (Bottom Sheets) */
 .modal-backdrop {
-  position: fixed; inset: 0; background: rgba(20, 20, 18, 0.45);
-  display: flex; align-items: flex-end; justify-content: center; z-index: 50;
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 20, 18, 0.45);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 50;
 }
+
 .modal-sheet {
-  background: var(--surface); width: 100%; max-width: 540px;
-  border-radius: 22px 22px 0 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
-  display: flex; flex-direction: column; gap: 12px; max-height: 90dvh; overflow-y: auto;
+  background: var(--surface);
+  width: 100%;
+  max-width: 540px;
+  border-radius: 22px 22px 0 0;
+  padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 90dvh;
+  overflow-y: auto;
 }
+
 .modal-head { display: flex; justify-content: space-between; align-items: center; }
 .field { display: flex; flex-direction: column; gap: 4px; text-align: left; }
 .field label { font-size: 12px; font-weight: 600; color: var(--muted); }
 
-/* Checkbox matrícula */
-.mat-item {
-  display: flex; flex-direction: column; gap: 6px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; text-align: left;
-}
-.mat-check { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; cursor: pointer; }
-.mat-check input { width: 18px; height: 18px; accent-color: var(--sage); }
-
-/* Toast */
+/* 5.2 Toast de notificaciones */
 #toast {
-  position: fixed; bottom: 82px; left: 50%; transform: translateX(-50%);
-  background: var(--text); color: #fff; padding: 9px 16px; border-radius: 999px;
-  font-size: 13px; font-weight: 600; z-index: 100; white-space: nowrap;
+  position: fixed;
+  bottom: 82px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--text);
+  color: #fff;
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  z-index: 100;
+  white-space: nowrap;
 }
