@@ -1,5 +1,34 @@
 <!DOCTYPE html>
 <html lang="es">
+<!-- ==========================================================================
+     ÍNDICE DE ESTRUCTURA - Víctimas del Diseño de Aplicaciones (index.html)
+     ==========================================================================
+     1.   HEAD Y METADATOS PWA
+
+     2.   PANTALLAS PREVIAS (ACCESO)
+          2.1  Pantalla de carga (#screen-loading)
+          2.2  Pantalla de login GitHub (#screen-login)
+          2.3  Onboarding 1.ª vez: Código y Matrícula (#screen-onboarding)
+
+     3.   APP PRINCIPAL (#screen-app)
+          3.1  Cabecera (Marca, Sync .ics y Perfil)
+          3.2  Vistas del cuerpo (<main>)
+               3.2.1  Inicio: Hero, Siguiente, Exámenes (desplegables), Avisos y Módulos
+               3.2.2  Detalle de Módulo (Recursos, Checklist UTs y Fechas)
+               3.2.3  Comunidad (Generales, Top +1 y Avisos)
+               3.2.4  Calendario unificado (Comunidad + Moodle .ics)
+               3.2.5  Ajustes (Radar .ics, Matrícula/NotebookLM y Sesión)
+          3.3  Barra de navegación inferior fija (.bottom-nav)
+
+     4.   MODALES, FEEDBACK Y SCRIPTS
+          4.1  Modal Aportar Recurso / Aviso (#modal-aportar)
+          4.2  Modal Añadir Evento (#modal-evento)
+          4.3  Toast y carga de app.js
+     ========================================================================== -->
+
+<!-- ==========================================================================
+     1. HEAD Y METADATOS PWA
+     ========================================================================== -->
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -15,13 +44,17 @@
 </head>
 <body>
 
-  <!-- CARGANDO -->
+  <!-- ========================================================================
+       2. PANTALLAS PREVIAS (ACCESO)
+       ======================================================================== -->
+
+  <!-- 2.1 Pantalla de carga -->
   <section id="screen-loading" class="center-screen">
     <img src="/icon.svg" alt="Logo" width="64" height="64">
     <p style="color:var(--muted);font-size:14px;">Cargando...</p>
   </section>
 
-  <!-- LOGIN -->
+  <!-- 2.2 Pantalla de login GitHub -->
   <section id="screen-login" class="center-screen hidden">
     <img src="/icon.svg" alt="Logo" width="76" height="76">
     <h1 style="font-size:22px;line-height:1.2;">Víctimas del Diseño<br>de Aplicaciones</h1>
@@ -30,7 +63,7 @@
     <p id="login-error" style="color:var(--terracotta);font-size:13px;"></p>
   </section>
 
-  <!-- ONBOARDING (1ª VEZ) -->
+  <!-- 2.3 Onboarding 1.ª vez (Código de invitación + Matrícula) -->
   <section id="screen-onboarding" class="center-screen hidden">
     <img src="/icon.svg" alt="Logo" width="56" height="56">
     <div id="onboarding-step-1" class="card" style="width:100%;display:flex;flex-direction:column;gap:12px;">
@@ -49,8 +82,13 @@
     </div>
   </section>
 
-  <!-- APP PRINCIPAL -->
+
+  <!-- ========================================================================
+       3. APP PRINCIPAL (#screen-app)
+       ======================================================================== -->
   <div id="screen-app" class="hidden">
+
+    <!-- 3.1 Cabecera -->
     <header class="app-header">
       <div class="brand">
         <img src="/icon.svg" alt="Logo">
@@ -68,28 +106,36 @@
       </div>
     </header>
 
+    <!-- 3.2 Vistas del cuerpo -->
     <main>
-      <!-- 1. INICIO -->
+
+      <!-- 3.2.1 Inicio (Hero desplegable + Mini-Grid + Exámenes desplegable + Avisos + Módulos) -->
       <section id="view-inicio" class="list">
         <div id="hero-task-card" class="card hero-card">
-          <span class="eyebrow">PRÓXIMA ENTREGA</span>
+          <div class="hero-head">
+            <span class="eyebrow">PRÓXIMA ENTREGA</span>
+            <span id="hero-chevron" class="expand-hint">Ver 7 ▾</span>
+          </div>
           <div id="hero-task-meta" class="hero-title">Sin entregas próximas</div>
           <div class="hero-row">
             <div id="hero-task-countdown" class="countdown">--</div>
             <button id="btn-hero-done" class="btn btn-terracotta btn-sm hidden">Hecha</button>
           </div>
+          <div id="hero-expand-list" class="expand-list hidden"></div>
         </div>
 
         <div class="mini-grid">
-          <div class="card mini-card">
-            <strong>Siguiente</strong>
+          <div id="card-siguiente" class="card mini-card">
+            <strong>Siguiente <span class="expand-hint">▾</span></strong>
             <span id="next-task-text">Sin pendientes</span>
           </div>
-          <div class="card mini-card">
-            <strong>Exámenes Feb</strong>
+          <div id="card-examenes" class="card mini-card">
+            <strong>Exámenes Feb <span id="exam-chevron" class="expand-hint">▾</span></strong>
             <span id="exam-countdown-text">--</span>
           </div>
         </div>
+
+        <div id="exams-expand-panel" class="card expand-panel hidden"></div>
 
         <div id="pill-aviso" class="alert-pill">
           <span>⚠️</span>
@@ -101,7 +147,7 @@
         <div id="dashboard-modules-grid" class="modules-grid"></div>
       </section>
 
-      <!-- 2. VISTA DE MÓDULO -->
+      <!-- 3.2.2 Detalle de Módulo -->
       <section id="view-modulo" class="list hidden">
         <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
           <div style="display:flex;align-items:center;gap:10px;min-width:0;">
@@ -132,7 +178,7 @@
         </div>
       </section>
 
-      <!-- 3. COMUNIDAD -->
+      <!-- 3.2.3 Comunidad -->
       <section id="view-comunidad" class="list hidden">
         <div id="com-tabs" class="tabs">
           <button class="tab-btn active" data-comtab="general">Generales</button>
@@ -142,7 +188,7 @@
         <div id="com-list" class="list"></div>
       </section>
 
-      <!-- 4. CALENDARIO -->
+      <!-- 3.2.4 Calendario -->
       <section id="view-calendario" class="list hidden">
         <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
           <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer;">
@@ -154,7 +200,7 @@
         <div id="cal-list" class="list"></div>
       </section>
 
-      <!-- 5. AJUSTES -->
+      <!-- 3.2.5 Ajustes -->
       <section id="view-ajustes" class="list hidden">
         <div class="card list">
           <div class="eyebrow">RADAR MOODLE EDUCASTUR (.ICS)</div>
@@ -179,7 +225,7 @@
       </section>
     </main>
 
-    <!-- BARRA INFERIOR FIJA -->
+    <!-- 3.3 Barra de navegación inferior fija -->
     <nav class="bottom-nav">
       <button class="nav-btn active" data-view="inicio">
         <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
@@ -201,7 +247,12 @@
     </nav>
   </div>
 
-  <!-- MODAL APORTAR RECURSO / AVISO -->
+
+  <!-- ========================================================================
+       4. MODALES, FEEDBACK Y SCRIPTS
+       ======================================================================== -->
+
+  <!-- 4.1 Modal Aportar Recurso / Aviso -->
   <div id="modal-aportar" class="modal-backdrop hidden">
     <form id="form-aportar" class="modal-sheet">
       <div class="modal-head">
@@ -242,7 +293,7 @@
     </form>
   </div>
 
-  <!-- MODAL AÑADIR EVENTO -->
+  <!-- 4.2 Modal Añadir Evento -->
   <div id="modal-evento" class="modal-backdrop hidden">
     <form id="form-evento" class="modal-sheet">
       <div class="modal-head">
@@ -275,6 +326,7 @@
     </form>
   </div>
 
+  <!-- 4.3 Toast y carga de lógica -->
   <div id="toast" class="hidden"></div>
 
   <script src="/app.js"></script>
