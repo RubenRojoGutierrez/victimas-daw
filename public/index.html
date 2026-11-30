@@ -2,11 +2,281 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f4ef">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>Víctimas del Diseño de Aplicaciones</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
-<body style="font-family:system-ui;background:#f7f5f0;padding:2rem;">
-  <h1>Víctimas del Diseño de Aplicaciones</h1>
-  <p>Despliegue en Cloudflare Workers OK.</p>
+<body>
+
+  <!-- CARGANDO -->
+  <section id="screen-loading" class="center-screen">
+    <img src="/icon.svg" alt="Logo" width="64" height="64">
+    <p style="color:var(--muted);font-size:14px;">Cargando...</p>
+  </section>
+
+  <!-- LOGIN -->
+  <section id="screen-login" class="center-screen hidden">
+    <img src="/icon.svg" alt="Logo" width="76" height="76">
+    <h1 style="font-size:22px;line-height:1.2;">Víctimas del Diseño<br>de Aplicaciones</h1>
+    <p style="color:var(--muted);font-size:14px;">Portal colaborativo de DAW a distancia (Educastur). Entregas, avisos y recursos en una sola pantalla.</p>
+    <button id="btn-login-github" class="btn btn-full">Entrar con GitHub</button>
+    <p id="login-error" style="color:var(--terracotta);font-size:13px;"></p>
+  </section>
+
+  <!-- ONBOARDING (1ª VEZ) -->
+  <section id="screen-onboarding" class="center-screen hidden">
+    <img src="/icon.svg" alt="Logo" width="56" height="56">
+    <div id="onboarding-step-1" class="card" style="width:100%;display:flex;flex-direction:column;gap:12px;">
+      <h2 style="font-size:18px;">Código de invitación</h2>
+      <p style="font-size:13px;color:var(--muted);">Introduce la clave de clase para evitar bots y acceder al portal.</p>
+      <input id="input-invite-code" type="text" placeholder="Ej: DAW2026" autocomplete="off">
+      <button id="btn-validate-code" class="btn btn-full">Validar acceso</button>
+      <p id="invite-error" style="color:var(--terracotta);font-size:12.5px;"></p>
+    </div>
+
+    <div id="onboarding-step-2" class="hidden" style="width:100%;display:flex;flex-direction:column;gap:12px;">
+      <h2 style="font-size:18px;">Marca tu matrícula</h2>
+      <p style="font-size:13px;color:var(--muted);">Toda la app se filtrará automáticamente por los módulos que curses.</p>
+      <div id="onboarding-modules-list" class="list" style="max-height:52dvh;overflow-y:auto;"></div>
+      <button id="btn-save-onboarding" class="btn btn-sage btn-full">Empezar</button>
+    </div>
+  </section>
+
+  <!-- APP PRINCIPAL -->
+  <div id="screen-app" class="hidden">
+    <header class="app-header">
+      <div class="brand">
+        <img src="/icon.svg" alt="Logo">
+        <h1>Víctimas del Diseño<br>de Aplicaciones</h1>
+      </div>
+      <div class="header-actions">
+        <button id="btn-sync-ics" class="icon-btn" title="Sincronizar Moodle .ics">
+          <span id="ics-status-dot" class="dot"></span>
+          <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+          <span>.ics</span>
+        </button>
+        <button id="btn-header-profile" class="icon-btn" title="Ajustes">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M7 18.5c1.2-2.2 3-3.5 5-3.5s3.8 1.3 5 3.5"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <!-- 1. INICIO -->
+      <section id="view-inicio" class="list">
+        <div id="hero-task-card" class="card hero-card">
+          <span class="eyebrow">PRÓXIMA ENTREGA</span>
+          <div id="hero-task-meta" class="hero-title">Sin entregas próximas</div>
+          <div class="hero-row">
+            <div id="hero-task-countdown" class="countdown">--</div>
+            <button id="btn-hero-done" class="btn btn-terracotta btn-sm hidden">Hecha</button>
+          </div>
+        </div>
+
+        <div class="mini-grid">
+          <div class="card mini-card">
+            <strong>Siguiente</strong>
+            <span id="next-task-text">Sin pendientes</span>
+          </div>
+          <div class="card mini-card">
+            <strong>Exámenes Feb</strong>
+            <span id="exam-countdown-text">--</span>
+          </div>
+        </div>
+
+        <div id="pill-aviso" class="alert-pill">
+          <span>⚠️</span>
+          <span id="pill-aviso-text" class="alert-pill-text">Sin avisos todavía. ¡Aporta el primero con +!</span>
+          <span id="pill-aviso-votes" class="badge-votes"></span>
+        </div>
+
+        <div class="section-label">MIS MÓDULOS</div>
+        <div id="dashboard-modules-grid" class="modules-grid"></div>
+      </section>
+
+      <!-- 2. VISTA DE MÓDULO -->
+      <section id="view-modulo" class="list hidden">
+        <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <button id="btn-back-inicio" class="btn btn-outline btn-sm">←</button>
+            <div style="min-width:0;">
+              <div id="mod-title" style="font-weight:700;font-size:16px;"></div>
+              <div id="mod-subtitle" style="font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+            </div>
+          </div>
+          <button id="btn-mod-notebook" class="btn btn-outline btn-sm">📓 NotebookLM</button>
+        </div>
+
+        <div id="mod-tabs" class="tabs">
+          <button class="tab-btn active" data-modtab="recursos">Recursos y Avisos</button>
+          <button class="tab-btn" data-modtab="uts">Checklist UTs</button>
+          <button class="tab-btn" data-modtab="fechas">Fechas</button>
+        </div>
+
+        <div id="mod-tab-recursos" class="list">
+          <div id="mod-ut-filter" class="chips"></div>
+          <div id="mod-recursos-list" class="list"></div>
+        </div>
+        <div id="mod-tab-uts" class="list hidden">
+          <div id="mod-uts-list" class="list"></div>
+        </div>
+        <div id="mod-tab-fechas" class="list hidden">
+          <div id="mod-fechas-list" class="list"></div>
+        </div>
+      </section>
+
+      <!-- 3. COMUNIDAD -->
+      <section id="view-comunidad" class="list hidden">
+        <div id="com-tabs" class="tabs">
+          <button class="tab-btn active" data-comtab="general">Generales</button>
+          <button class="tab-btn" data-comtab="top">Top +1</button>
+          <button class="tab-btn" data-comtab="avisos">Avisos</button>
+        </div>
+        <div id="com-list" class="list"></div>
+      </section>
+
+      <!-- 4. CALENDARIO -->
+      <section id="view-calendario" class="list hidden">
+        <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer;">
+            <input id="toggle-moodle-ics" type="checkbox" checked style="width:16px;height:16px;accent-color:var(--sage);">
+            Incluir mi Moodle .ics
+          </label>
+          <button id="btn-open-evento" class="btn btn-sm">+ Evento</button>
+        </div>
+        <div id="cal-list" class="list"></div>
+      </section>
+
+      <!-- 5. AJUSTES -->
+      <section id="view-ajustes" class="list hidden">
+        <div class="card list">
+          <div class="eyebrow">RADAR MOODLE EDUCASTUR (.ICS)</div>
+          <p style="font-size:12.5px;color:var(--muted);">Pega tu enlace privado de calendario de Educastur (solo tú puedes verlo).</p>
+          <input id="input-moodle-ics" type="url" placeholder="https://...educastur.es/...export_execute.php?...">
+          <button id="btn-save-ics" class="btn btn-sage btn-sm">Guardar y sincronizar</button>
+          <p id="ics-feedback" style="font-size:12px;color:var(--muted);"></p>
+        </div>
+
+        <div class="card list">
+          <div class="eyebrow">MI MATRÍCULA Y ENLACES NOTEBOOKLM</div>
+          <p style="font-size:12.5px;color:var(--muted);">Marca tus módulos y pega opcionalmente el enlace a tu cuaderno de NotebookLM.</p>
+          <div id="ajustes-matricula-list" class="list"></div>
+          <button id="btn-save-matricula" class="btn btn-full">Guardar matrícula y cuadernos</button>
+        </div>
+
+        <div class="card list">
+          <div id="user-info-label" style="font-size:13px;color:var(--muted);"></div>
+          <button id="btn-install-pwa" class="btn btn-outline btn-full hidden">Instalar app en el móvil</button>
+          <button id="btn-logout" class="btn btn-terracotta btn-full">Cerrar sesión</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- BARRA INFERIOR FIJA -->
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-view="inicio">
+        <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+        <span>Inicio</span>
+      </button>
+      <button class="nav-btn" data-view="comunidad">
+        <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19c0-3 2.5-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.3c2.5.4 4.5 2 4.5 4.7"/></svg>
+        <span>Comunidad</span>
+      </button>
+      <button id="btn-fab-aportar" class="fab-btn" aria-label="Aportar">+</button>
+      <button class="nav-btn" data-view="calendario">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+        <span>Calendario</span>
+      </button>
+      <button class="nav-btn" data-view="ajustes">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>
+        <span>Ajustes</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL APORTAR RECURSO / AVISO -->
+  <div id="modal-aportar" class="modal-backdrop hidden">
+    <form id="form-aportar" class="modal-sheet">
+      <div class="modal-head">
+        <h3>Aportar en 10 segundos</h3>
+        <button type="button" class="btn btn-outline btn-sm" data-close="modal-aportar">✕</button>
+      </div>
+      <div class="field">
+        <label>Destino</label>
+        <select id="ap-modulo"></select>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div class="field">
+          <label>Tipo</label>
+          <select id="ap-tipo">
+            <option value="aviso">⚠️ Aviso de supervivencia</option>
+            <option value="enlace">🔗 Enlace útil</option>
+            <option value="herramienta">🛠️ Herramienta</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>UT (opcional)</label>
+          <input id="ap-ut" type="text" placeholder="Ej: UT3">
+        </div>
+      </div>
+      <div class="field">
+        <label>Título o aviso</label>
+        <input id="ap-titulo" type="text" required placeholder="Ojo con la versión de PHP en la UT3...">
+      </div>
+      <div class="field">
+        <label>Enlace externo (opcional, sin PDFs oficiales)</label>
+        <input id="ap-url" type="url" placeholder="https://...">
+      </div>
+      <div class="field">
+        <label>Nota extra (opcional)</label>
+        <textarea id="ap-nota" rows="2" placeholder="Detalles rápidos..."></textarea>
+      </div>
+      <button type="submit" class="btn btn-sage btn-full">Publicar</button>
+    </form>
+  </div>
+
+  <!-- MODAL AÑADIR EVENTO -->
+  <div id="modal-evento" class="modal-backdrop hidden">
+    <form id="form-evento" class="modal-sheet">
+      <div class="modal-head">
+        <h3>Añadir fecha comunitaria</h3>
+        <button type="button" class="btn btn-outline btn-sm" data-close="modal-evento">✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div class="field">
+          <label>Módulo</label>
+          <select id="ev-modulo"></select>
+        </div>
+        <div class="field">
+          <label>Tipo</label>
+          <select id="ev-tipo">
+            <option value="entrega">Entrega</option>
+            <option value="examen">Examen</option>
+            <option value="tutoria">Tutoría</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label>Título</label>
+        <input id="ev-titulo" type="text" required placeholder="Tarea UT3 (API REST)">
+      </div>
+      <div class="field">
+        <label>Fecha y hora límite</label>
+        <input id="ev-fecha" type="datetime-local" required>
+      </div>
+      <button type="submit" class="btn btn-full">Guardar fecha</button>
+    </form>
+  </div>
+
+  <div id="toast" class="hidden"></div>
+
+  <script src="/app.js"></script>
 </body>
 </html>
