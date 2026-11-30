@@ -1,0 +1,18 @@
+{
+  "name": "Víctimas del Diseño de Aplicaciones",
+  "short_name": "Víctimas DAW",
+  "description": "Portal colaborativo DAW Educastur",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f4ef",
+  "theme_color": "#f6f4ef",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
