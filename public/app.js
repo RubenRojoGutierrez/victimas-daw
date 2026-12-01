@@ -1,4 +1,3 @@
-
 /* ==========================================================================
    ÍNDICE DE LÓGICA - Víctimas del Diseño de Aplicaciones (app.js)
    ==========================================================================
@@ -8,7 +7,7 @@
 
    2.   UTILIDADES GENERALES
         2.1  Seguridad (esc, safeUrl)
-        2.2  UI helpers (showToast, showScreen)
+        2.2  UI helpers y Modo Oscuro (showToast, showScreen, tema)
         2.3  Formateo de fechas y cuentas atrás
 
    3.   ARRANQUE, PWA Y AUTENTICACIÓN
@@ -92,7 +91,7 @@ function safeUrl(url = "") {
   }
 }
 
-// 2.2 UI helpers
+// 2.2 UI helpers y Modo Oscuro
 function showToast(msg) {
   const el = $("toast");
   el.textContent = msg;
@@ -105,6 +104,30 @@ function showScreen(name) {
   ["loading", "login", "onboarding", "app"].forEach((s) => {
     $("screen-" + s).classList.toggle("hidden", s !== name);
   });
+}
+
+function applyTheme(isDark) {
+  if (isDark) {
+    document.documentElement.dataset.theme = "dark";
+  } else {
+    delete document.documentElement.dataset.theme;
+  }
+  const meta = $("meta-theme-color");
+  if (meta) meta.setAttribute("content", isDark ? "#151513" : "#f6f4ef");
+  $("icon-moon")?.classList.toggle("hidden", isDark);
+  $("icon-sun")?.classList.toggle("hidden", !isDark);
+}
+
+function initTheme() {
+  const saved = localStorage.getItem("vdaw_theme");
+  const isDark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  applyTheme(isDark);
+}
+
+function toggleTheme() {
+  const nextDark = document.documentElement.dataset.theme !== "dark";
+  localStorage.setItem("vdaw_theme", nextDark ? "dark" : "light");
+  applyTheme(nextDark);
 }
 
 // 2.3 Formateo de fechas y cuentas atrás
@@ -140,6 +163,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
 });
 
 document.addEventListener("DOMContentLoaded", () => {
+  initTheme();
   bindEvents();
   initAuth();
 });
@@ -272,6 +296,7 @@ function bindEvents() {
   document.querySelectorAll(".nav-btn[data-view]").forEach((btn) => {
     btn.addEventListener("click", () => switchView(btn.dataset.view));
   });
+  $("btn-toggle-theme")?.addEventListener("click", toggleTheme);
   $("btn-header-profile").addEventListener("click", () => switchView("ajustes"));
   $("btn-back-inicio").addEventListener("click", () => switchView("inicio"));
   $("btn-sync-ics").addEventListener("click", () => syncMoodleIcs(true));
@@ -282,9 +307,9 @@ function bindEvents() {
     if (state.expandEntregas) state.expandExamenes = false;
     renderInicio();
   };
-  $("hero-task-card").addEventListener("click", toggleEntregas);
-  $("card-siguiente").addEventListener("click", toggleEntregas);
-  $("card-examenes").addEventListener("click", () => {
+  $("hero-task-card")?.addEventListener("click", toggleEntregas);
+  $("card-siguiente")?.addEventListener("click", toggleEntregas);
+  $("card-examenes")?.addEventListener("click", () => {
     state.expandExamenes = !state.expandExamenes;
     if (state.expandExamenes) state.expandEntregas = false;
     renderInicio();
@@ -497,7 +522,7 @@ function renderInicio() {
       ${topExams.length
         ? topExams.map((ev) => `
             <div class="expand-row">
-              <span class="expand-row-main"><strong>${esc(ev.modulo_id \vert{}\vert{} "DAW")}</strong> · ${esc(ev.titulo)}</span>
+              <span class="expand-row-main"><strong>${esc(ev.modulo_id || "DAW")}</strong> · ${esc(ev.titulo)}</span>
               <span class="expand-row-time">${formatShortDate(ev.fecha_hora)}</span>
             </div>
           `).join("")
@@ -571,4 +596,313 @@ function openModulo(moduloId) {
   document.querySelectorAll("#mod-tabs .tab-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.modtab === "recursos");
   });
-  $("mod-tab-recursos").classList.
+  $("mod-tab-recursos").classList.remove("hidden");
+  $("mod-tab-uts").classList.add("hidden");
+  $("mod-tab-fechas").classList.add("hidden");
+
+  renderModuloDetalle(mod);
+  switchView("modulo");
+}
+
+function renderModuloDetalle(mod) {
+  // Chips filtro UT
+  const uts = ["TODAS", ...Array.from({ length: mod.total_uts }, (_, i) => `UT${i + 1}`)];
+  $("mod-ut-filter").innerHTML = uts.map((u) => `
+    <button class="chip ${state.currentUtFilter === u ? "active" : ""}" data-ut="${u}">${u}</button>
+  `).join("");
+  $("mod-ut-filter").querySelectorAll(".chip").forEach((c) => {
+    c.addEventListener("click", () => {
+      state.currentUtFilter = c.dataset.ut;
+      renderModuloDetalle(mod);
+    });
+  });
+
+  // Recursos filtrados
+  const recs = state.recursos
+    .filter((r) => r.modulo_id === mod.id && (state.currentUtFilter === "TODAS" || (r.ut || "").toUpperCase() === state.currentUtFilter))
+    .sort((a, b) => getVoteCount(b.id) - getVoteCount(a.id));
+
+  $("mod-recursos-list").innerHTML = recs.length
+    ? recs.map(renderRecursoCard).join("")
+    : `<div class="card" style="font-size:13px;color:var(--muted);">Sin recursos todavía para ${esc(state.currentUtFilter)}. Pulsa <strong>+</strong> para aportar.</div>`;
+  bindVoteButtons($("mod-recursos-list"));
+
+  // Checklist UTs
+  $("mod-uts-list").innerHTML = Array.from({ length: mod.total_uts }, (_, i) => {
+    const ut = `UT${i + 1}`;
+    const est = state.progreso.get(`${mod.id}:${ut}`) || "pendiente";
+    return `
+      <div class="ut-row">
+        <strong>${ut}</strong>
+        <button class="ut-state ut-${est}" data-cycle-ut="${ut}">${est.toUpperCase()}</button>
+      </div>
+    `;
+  }).join("");
+
+  $("mod-uts-list").querySelectorAll("[data-cycle-ut]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const ut = btn.dataset.cycleUt;
+      const order = ["pendiente", "entregada", "aprobada"];
+      const actual = state.progreso.get(`${mod.id}:${ut}`) || "pendiente";
+      const next = order[(order.indexOf(actual) + 1) % order.length];
+      state.progreso.set(`${mod.id}:${ut}`, next);
+      renderModuloDetalle(mod);
+      renderInicio();
+      await sb.from("progreso_ut").upsert({
+        usuario_id: state.user.id, modulo_id: mod.id, ut, estado: next
+      });
+    });
+  });
+
+  // Fechas del módulo (comunitarias + Moodle .ics detectadas)
+  const evs = getAllUpcomingEvents().filter((e) => e.modulo_id === mod.id);
+  $("mod-fechas-list").innerHTML = evs.length
+    ? evs.map(renderEventoCard).join("")
+    : `<div class="card" style="font-size:13px;color:var(--muted);">No hay fechas registradas para ${esc(mod.id)}.</div>`;
+}
+
+// 6.4 Comunidad y sistema de votos (+1)
+function renderRecursoCard(r) {
+  const votes = getVoteCount(r.id);
+  const voted = hasVoted(r.id);
+  const link = safeUrl(r.url || "");
+  return `
+    <div class="item-card">
+      <div class="item-top">
+        <div>
+          <div class="item-title">${link ? `<a href="${esc(link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;">${esc(r.titulo)}</a>` : esc(r.titulo)}</div>
+          ${r.nota ? `<p style="font-size:12.5px;color:var(--muted);margin-top:3px;">${esc(r.nota)}</p>` : ""}
+        </div>
+        <button class="vote-btn ${voted ? "voted" : ""}" data-vote="${esc(r.id)}">+${votes}</button>
+      </div>
+      <div class="item-meta">
+        <span class="tag ${r.tipo === "aviso" ? "tag-aviso" : ""}">${esc(r.tipo)}</span>
+        ${r.modulo_id ? `<span class="tag">${esc(r.modulo_id)}</span>` : `<span class="tag">GENERAL</span>`}
+        ${r.ut ? `<span class="tag">${esc(r.ut)}</span>` : ""}
+        <span>por ${esc(r.autor_nombre)}</span>
+      </div>
+    </div>
+  `;
+}
+
+function bindVoteButtons(container) {
+  container.querySelectorAll("[data-vote]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.dataset.vote;
+      if (hasVoted(id)) {
+        state.votos = state.votos.filter((v) => !(v.recurso_id === id && v.usuario_id === state.user.id));
+        await sb.from("votos_recursos").delete().eq("usuario_id", state.user.id).eq("recurso_id", id);
+      } else {
+        state.votos.push({ usuario_id: state.user.id, recurso_id: id });
+        await sb.from("votos_recursos").insert({ usuario_id: state.user.id, recurso_id: id });
+      }
+      if (state.currentView === "modulo" && state.currentModuloId) {
+        renderModuloDetalle(state.modulos.find((m) => m.id === state.currentModuloId));
+      } else {
+        renderComunidad();
+      }
+      renderInicio();
+    });
+  });
+}
+
+function renderComunidad() {
+  let list = [...state.recursos];
+  if (state.currentComTab === "general") {
+    list = list.filter((r) => !r.modulo_id || r.tipo === "herramienta");
+  } else if (state.currentComTab === "top") {
+    list.sort((a, b) => getVoteCount(b.id) - getVoteCount(a.id));
+  } else if (state.currentComTab === "avisos") {
+    list = list.filter((r) => r.tipo === "aviso");
+  }
+
+  $("com-list").innerHTML = list.length
+    ? list.map(renderRecursoCard).join("")
+    : `<div class="card" style="font-size:13px;color:var(--muted);">Aún no hay aportes aquí. Usa el botón <strong>+</strong> para estrenar la comunidad.</div>`;
+  bindVoteButtons($("com-list"));
+}
+
+// 6.5 Calendario y tarjetas de eventos
+function renderEventoCard(e) {
+  return `
+    <div class="item-card">
+      <div class="item-top">
+        <div class="item-title">${esc(e.titulo)}</div>
+        <span class="tag ${e.origen === "moodle" ? "tag-aviso" : ""}">${e.origen === "moodle" ? "Moodle .ics" : esc(e.tipo)}</span>
+      </div>
+      <div class="item-meta">
+        <span class="tag">${esc(e.modulo_id || "DAW")}</span>
+        <span>${formatShortDate(e.fecha_hora)}</span>
+        <span>· ${formatCountdown(e.fecha_hora)}</span>
+      </div>
+    </div>
+  `;
+}
+
+function renderCalendario() {
+  const evs = getAllUpcomingEvents();
+  $("cal-list").innerHTML = evs.length
+    ? evs.map(renderEventoCard).join("")
+    : `<div class="card" style="font-size:13px;color:var(--muted);">No hay fechas próximas. Pulsa <strong>+ Evento</strong> o conecta tu .ics en Ajustes.</div>`;
+}
+
+// 6.6 Ajustes
+function renderAjustes() {
+  $("input-moodle-ics").value = state.perfil?.moodle_ics_url || "";
+  $("user-info-label").textContent = `Conectado como @${state.perfil?.github_user || state.perfil?.nombre || "alumno"}`;
+
+  $("ajustes-matricula-list").innerHTML = state.modulos.map((m) => {
+    const mat = state.matriculas.get(m.id);
+    return `
+      <div class="mat-item">
+        <label class="mat-check">
+          <input type="checkbox" data-mat-mod="${esc(m.id)}" ${mat ? "checked" : ""}>
+          <span>${esc(m.id)} · ${esc(m.nombre)} (${m.curso}.º)</span>
+        </label>
+        <input type="url" data-nb-input="${esc(m.id)}" value="${esc(mat?.notebooklm_personal_url || "")}" placeholder="URL de tu NotebookLM (opcional)">
+      </div>
+    `;
+  }).join("");
+}
+
+
+/* ==========================================================================
+   7. ACCIONES Y ESCRITURA EN SERVIDOR
+   ========================================================================== */
+
+// 7.1 Modal Aportar Recurso / Aviso
+function openModalAportar() {
+  const opts = [`<option value="">General / Comunidad</option>`].concat(
+    state.modulos.map((m) => `<option value="${esc(m.id)}">${esc(m.id)} · ${esc(m.nombre)}</option>`)
+  );
+  $("ap-modulo").innerHTML = opts.join("");
+  if (state.currentModuloId) $("ap-modulo").value = state.currentModuloId;
+  $("ap-ut").value = state.currentUtFilter !== "TODAS" ? state.currentUtFilter : "";
+  $("ap-titulo").value = "";
+  $("ap-url").value = "";
+  $("ap-nota").value = "";
+  $("modal-aportar").classList.remove("hidden");
+}
+
+async function submitAportar(e) {
+  e.preventDefault();
+  const payload = {
+    modulo_id: $("ap-modulo").value || null,
+    tipo: $("ap-tipo").value,
+    ut: $("ap-ut").value.trim().toUpperCase() || null,
+    titulo: $("ap-titulo").value.trim(),
+    url: $("ap-url").value.trim() || null,
+    nota: $("ap-nota").value.trim() || null,
+    autor_id: state.user.id,
+    autor_nombre: state.perfil?.github_user || state.perfil?.nombre || "Compañero"
+  };
+
+  const { error } = await sb.from("recursos").insert(payload);
+  if (error) return showToast("Error al publicar: " + error.message);
+
+  $("modal-aportar").classList.add("hidden");
+  showToast("¡Aporte publicado!");
+  await loadAppData();
+  renderAll();
+  if (state.currentView === "modulo" && state.currentModuloId) {
+    renderModuloDetalle(state.modulos.find((m) => m.id === state.currentModuloId));
+  }
+}
+
+// 7.2 Modal Añadir Evento
+function openModalEvento() {
+  $("ev-modulo").innerHTML = state.modulos
+    .map((m) => `<option value="${esc(m.id)}">${esc(m.id)} · ${esc(m.nombre)}</option>`)
+    .join("");
+  if (state.currentModuloId) $("ev-modulo").value = state.currentModuloId;
+  $("ev-titulo").value = "";
+  $("ev-fecha").value = "";
+  $("modal-evento").classList.remove("hidden");
+}
+
+async function submitEvento(e) {
+  e.preventDefault();
+  const fechaLocal = $("ev-fecha").value;
+  if (!fechaLocal) return;
+
+  const { error } = await sb.from("eventos").insert({
+    modulo_id: $("ev-modulo").value,
+    tipo: $("ev-tipo").value,
+    titulo: $("ev-titulo").value.trim(),
+    fecha_hora: new Date(fechaLocal).toISOString(),
+    autor_id: state.user.id,
+    autor_nombre: state.perfil?.github_user || "Compañero"
+  });
+
+  if (error) return showToast("Error al guardar evento");
+  $("modal-evento").classList.add("hidden");
+  showToast("Fecha añadida al calendario");
+  await loadAppData();
+  renderAll();
+}
+
+// 7.3 Sincronización Moodle .ics y Matrícula
+async function saveMoodleIcs() {
+  const url = $("input-moodle-ics").value.trim();
+  await sb.from("perfiles").update({ moodle_ics_url: url || null }).eq("id", state.user.id);
+  state.perfil.moodle_ics_url = url || null;
+  if (!url) {
+    state.moodleEventos = [];
+    $("ics-status-dot").classList.remove("ok");
+    $("ics-feedback").textContent = "Enlace eliminado.";
+    renderAll();
+    return;
+  }
+  await syncMoodleIcs(true);
+}
+
+async function syncMoodleIcs(notify) {
+  const url = state.perfil?.moodle_ics_url;
+  if (!url) {
+    if (notify) {
+      showToast("Pega primero tu enlace .ics en Ajustes");
+      switchView("ajustes");
+    }
+    return;
+  }
+  try {
+    const res = await fetch(`/api/moodle?url=${encodeURIComponent(url)}`);
+    const data = await res.json();
+    if (!data.ok) {
+      $("ics-status-dot").classList.remove("ok");
+      $("ics-feedback").textContent = data.error || "Error al leer .ics";
+      if (notify) showToast(data.error || "Error sincronizando .ics");
+      return;
+    }
+    state.moodleEventos = data.eventos || [];
+    $("ics-status-dot").classList.add("ok");
+    $("ics-feedback").textContent = `Sincronizado: ${state.moodleEventos.length} eventos próximos.`;
+    if (notify) showToast(`Moodle sincronizado (${state.moodleEventos.length} fechas)`);
+    renderInicio();
+    renderCalendario();
+    if (state.currentView === "modulo" && state.currentModuloId) {
+      renderModuloDetalle(state.modulos.find((m) => m.id === state.currentModuloId));
+    }
+  } catch {
+    if (notify) showToast("No se pudo conectar con Moodle");
+  }
+}
+
+async function saveAjustesMatricula() {
+  const checks = [...document.querySelectorAll("[data-mat-mod]")];
+  const seleccionadas = checks.filter((c) => c.checked).map((c) => ({
+    usuario_id: state.user.id,
+    modulo_id: c.dataset.matMod,
+    notebooklm_personal_url: document.querySelector(`[data-nb-input="${c.dataset.matMod}"]`)?.value.trim() || null
+  }));
+
+  if (seleccionadas.length === 0) return showToast("Deja al menos un módulo marcado");
+
+  await sb.from("matriculas").delete().eq("usuario_id", state.user.id);
+  const { error } = await sb.from("matriculas").insert(seleccionadas);
+  if (error) return showToast("Error guardando cambios");
+
+  state.matriculas = new Map(seleccionadas.map((m) => [m.modulo_id, m]));
+  showToast("Matrícula y cuadernos guardados");
+  renderAll();
+}
