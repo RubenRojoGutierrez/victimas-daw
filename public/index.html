@@ -3,7 +3,7 @@
 <!-- ==========================================================================
      ÍNDICE DE ESTRUCTURA - Víctimas del Diseño de Aplicaciones (index.html)
      ==========================================================================
-     1.   HEAD Y METADATOS PWA
+     1.   HEAD, METADATOS PWA Y PRECARGA DE TEMA
 
      2.   PANTALLAS PREVIAS (ACCESO)
           2.1  Pantalla de carga (#screen-loading)
@@ -11,7 +11,7 @@
           2.3  Onboarding 1.ª vez: Código y Matrícula (#screen-onboarding)
 
      3.   APP PRINCIPAL (#screen-app)
-          3.1  Cabecera (Marca, Sync .ics y Perfil)
+          3.1  Cabecera (Marca, Tema, Sync .ics y Perfil)
           3.2  Vistas del cuerpo (<main>)
                3.2.1  Inicio: Hero, Siguiente, Exámenes (desplegables), Avisos y Módulos
                3.2.2  Detalle de Módulo (Recursos, Checklist UTs y Fechas)
@@ -27,12 +27,12 @@
      ========================================================================== -->
 
 <!-- ==========================================================================
-     1. HEAD Y METADATOS PWA
+     1. HEAD, METADATOS PWA Y PRECARGA DE TEMA
      ========================================================================== -->
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#f6f4ef">
+  <meta id="meta-theme-color" name="theme-color" content="#f6f4ef">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>Víctimas del Diseño de Aplicaciones</title>
@@ -40,6 +40,17 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon.svg">
   <link rel="stylesheet" href="/styles.css">
+  <script>
+    (function () {
+      const saved = localStorage.getItem("vdaw_theme");
+      const dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+      if (dark) {
+        document.documentElement.dataset.theme = "dark";
+        const meta = document.getElementById("meta-theme-color");
+        if (meta) meta.setAttribute("content", "#151513");
+      }
+    })();
+  </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -95,6 +106,10 @@
         <h1>Víctimas del Diseño<br>de Aplicaciones</h1>
       </div>
       <div class="header-actions">
+        <button id="btn-toggle-theme" class="icon-btn" title="Cambiar tema claro/oscuro" aria-label="Cambiar tema">
+          <svg id="icon-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+          <svg id="icon-sun" class="hidden" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
         <button id="btn-sync-ics" class="icon-btn" title="Sincronizar Moodle .ics">
           <span id="ics-status-dot" class="dot"></span>
           <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
