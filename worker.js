@@ -12,7 +12,7 @@
    3.   PARSER DE MOODLE (.ICS)
         3.1  parsearICS       (Lectura de VEVENT y armado de eventos)
         3.2  detectarModulo   (Mapeo de CATEGORIES / SUMMARY / DESCRIPTION a código DAW)
-        3.3  extraerCampo     (Extracción de propiedades iCalendar)
+        3.3  extraerCampo     (Extracción y limpieza de propiedades iCalendar)
         3.4  parsearFechaICS  (Conversión de fechas iCalendar a Date)
    ========================================================================== */
 
@@ -136,29 +136,36 @@ function parsearICS(texto) {
 
 // 3.2 Mapeo de CATEGORIES / SUMMARY / DESCRIPTION a código de módulo DAW
 function detectarModulo(categoria = "", titulo = "", descripcion = "") {
-  // Orden importante: módulos específicos primero, DAW (Despliegue) después
-  // para evitar falsos positivos con prefijos tipo "2627_CFGS_DAW_DWES".
+  // Normaliza tildes y convierte _, -, /, . en espacios para que \b funcione siempre
+  const normalizar = (txt = "") =>
+    txt
+      .toUpperCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[_\-/.:,;()[\]]+/g, " ");
+
+  // Orden importante: módulos específicos primero, DAW (Despliegue) al final
   const mapa = [
-    ["DWES",  /\bDWES\b|ENTORNO SERVIDOR|\bSERVIDOR\b/],
-    ["DWEC",  /\bDWEC\b|ENTORNO CLIENTE|\bCLIENTE\b/],
-    ["DIW",   /\bDIW\b|DISE[ÑN]O DE INTERFACES|\bINTERFACES\b/],
-    ["PROY",  /\bPROY\b|\bPROYECTO\b/],
-    ["PROG",  /\bPROG\b|PROGRAMACI[ÓO]N/],
-    ["BBDD",  /\bBBDD\b|\bBD\b|BASES? DE DATOS/],
-    ["SI",    /\bSI\b|SISTEMAS INFORM[ÁA]TICOS/],
-    ["LMSGI", /\bLMSGI\b|\bLM\b|LENGUAJES? DE MARCAS/],
-    ["ED",    /\bED\b|ENTORNOS? DE DESARROLLO/],
-    ["IPE",   /\bIPE\b|\bFOL\b|\bEIE\b|ITINERARIO PERSONAL|EMPRESA E INICIATIVA/],
-    ["ING",   /\bING\b|INGL[ÉE]S/],
-    ["DIG",   /\bDIG\b|DIGITALIZACI[ÓO]N/],
-    ["SOST",  /\bSOST\b|SOSTENIBILIDAD/],
-    ["DAW",   /DESPLIEGUE|\bDEAW\b|\bDAW\b/]
+    ["DWES",  /\bDWES\b|\b0613\b|ENTORNO SERVIDOR|\bSERVIDOR\b/],
+    ["DWEC",  /\bDWEC\b|\b0612\b|ENTORNO CLIENTE|\bCLIENTE\b/],
+    ["DIW",   /\bDIW\b|\b0615\b|DISENO DE INTERFACES|\bINTERFACES\b/],
+    ["PROY",  /\bPROY\b|\b0616\b|\bPROYECTO\b/],
+    ["PROG",  /\bPROG\b|\b0485\b|PROGRAMACION/],
+    ["BBDD",  /\bBBDD\b|\bBD\b|\b0484\b|BASES? DE DATOS/],
+    ["SI",    /\bSI\b|\b0483\b|SISTEMAS INFORMATICOS/],
+    ["LMSGI", /\bLMSGI\b|\bLM\b|\b0373\b|LENGUAJES? DE MARCAS/],
+    ["ED",    /\bED\b|\b0487\b|ENTORNOS? DE DESARROLLO/],
+    ["IPE",   /\bIPE\b|\bFOL\b|\bEIE\b|\b1709\b|\b1710\b|ITINERARIO PERSONAL|EMPRESA E INICIATIVA/],
+    ["ING",   /\bING\b|\b0179\b|INGLES/],
+    ["DIG",   /\bDIG\b|\b1665\b|DIGITALIZACION/],
+    ["SOST",  /\bSOST\b|\b1708\b|SOSTENIBILIDAD/],
+    ["DAW",   /\b0614\b|DESPLIEGUE|\bDEAW\b|\bDAW\b/]
   ];
 
   const buscar = (texto) => {
-    const up = texto.toUpperCase();
+    const limpio = normalizar(texto);
     for (const [codigo, regex] of mapa) {
-      if (regex.test(up)) return codigo;
+      if (regex.test(limpio)) return codigo;
     }
     return null;
   };
@@ -166,9 +173,9 @@ function detectarModulo(categoria = "", titulo = "", descripcion = "") {
   const detectado = buscar(categoria) || buscar(titulo) || buscar(descripcion);
   if (detectado) return detectado;
 
-  // Respaldo: si Educastur usa un nombre fuera del mapa, mostrar categoría limpia
+  // Respaldo: mostrar la categoría tal cual venga en Moodle
   const catLimpia = categoria.split(",")[0].trim();
-  return catLimpia ? catLimpia.slice(0, 20) : "MOODLE";
+  return catLimpia ? catLimpia.slice(0, 24) : "MOODLE";
 }
 
 // 3.3 Extracción y limpieza de campos iCalendar
