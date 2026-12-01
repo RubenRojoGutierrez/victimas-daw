@@ -2,7 +2,7 @@
    ÍNDICE DE ESTILOS - Víctimas del Diseño de Aplicaciones
    ==========================================================================
    1.   BASE Y CONFIGURACIÓN
-        1.1  Variables CSS (:root)
+        1.1  Variables CSS (:root y Modo Oscuro)
         1.2  Reset y utilidades globales
 
    2.   COMPONENTES REUTILIZABLES
@@ -32,20 +32,49 @@
    1. BASE Y CONFIGURACIÓN
    ========================================================================== */
 
-/* 1.1 Variables CSS (:root) */
+/* 1.1 Variables CSS (:root y Modo Oscuro) */
 :root {
+  color-scheme: light;
   --bg: #f6f4ef;
   --surface: #ffffff;
   --border: #e7e3da;
   --text: #222220;
   --muted: #6e6a63;
+  --inv-text: #ffffff;
+  --subtle-bg: #ece9e1;
+  --track: #ece8df;
   --sage: #7d9b84;
   --terracotta: #b87a67;
   --slate: #6b8299;
   --ochre: #c49a6c;
   --sand-bg: #f2e8d5;
+  --sand-border: #e6d7bd;
+  --sand-text: #7a5420;
+  --fab-bg: #4e5052;
+  --backdrop: rgba(20, 20, 18, 0.45);
   --radius: 16px;
   --nav-h: 64px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #151513;
+  --surface: #1f1f1c;
+  --border: #302f2a;
+  --text: #f1eee7;
+  --muted: #a6a196;
+  --inv-text: #151513;
+  --subtle-bg: #292824;
+  --track: #2c2b26;
+  --sage: #7d9b84;
+  --terracotta: #c48470;
+  --slate: #7c94ab;
+  --ochre: #cfa576;
+  --sand-bg: #2e261b;
+  --sand-border: #4a3c28;
+  --sand-text: #e6c690;
+  --fab-bg: #3b3d40;
+  --backdrop: rgba(0, 0, 0, 0.68);
 }
 
 /* 1.2 Reset y utilidades globales */
@@ -63,6 +92,7 @@ body {
   min-height: 100dvh;
   line-height: 1.35;
   overflow-x: hidden;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 .hidden { display: none !important; }
@@ -106,7 +136,7 @@ body {
   font-weight: 600;
   cursor: pointer;
   background: var(--text);
-  color: #fff;
+  color: var(--inv-text);
 }
 
 .btn-terracotta { background: var(--terracotta); color: #fff; }
@@ -239,7 +269,7 @@ main {
   height: 46px;
   border-radius: 50%;
   border: none;
-  background: #4e5052;
+  background: var(--fab-bg);
   color: #fff;
   font-size: 26px;
   line-height: 1;
@@ -352,7 +382,7 @@ main {
   gap: 8px;
   font-size: 12.5px;
   padding: 5px 0;
-  border-bottom: 1px dashed #ece8df;
+  border-bottom: 1px dashed var(--track);
 }
 .expand-row:last-child { border-bottom: none; padding-bottom: 0; }
 
@@ -374,7 +404,7 @@ main {
 /* 4.3 Inicio: Píldora de avisos y Grid de módulos */
 .alert-pill {
   background: var(--sand-bg);
-  border: 1px solid #e6d7bd;
+  border: 1px solid var(--sand-border);
   border-radius: 999px;
   padding: 9px 14px;
   display: flex;
@@ -437,11 +467,11 @@ main {
 .nb-btn:hover { background: var(--bg); }
 .nb-btn svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.7; }
 
-.progress-track { height: 6px; border-radius: 999px; background: #ece8df; overflow: hidden; }
+.progress-track { height: 6px; border-radius: 999px; background: var(--track); overflow: hidden; }
 .progress-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
 
 /* 4.4 Módulos y Comunidad: Pestañas, chips y listados */
-.tabs { display: flex; gap: 6px; background: #ece9e1; padding: 4px; border-radius: 12px; }
+.tabs { display: flex; gap: 6px; background: var(--subtle-bg); padding: 4px; border-radius: 12px; }
 
 .tab-btn {
   flex: 1;
@@ -469,7 +499,7 @@ main {
   cursor: pointer;
   white-space: nowrap;
 }
-.chip.active { background: var(--text); color: #fff; border-color: var(--text); }
+.chip.active { background: var(--text); color: var(--inv-text); border-color: var(--text); }
 
 .list { display: flex; flex-direction: column; gap: 8px; }
 
@@ -485,6 +515,7 @@ main {
 
 .item-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .item-title { font-size: 14px; font-weight: 600; }
+.item-card p { white-space: pre-line; }
 .item-meta { font-size: 11.5px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
 .tag {
@@ -495,7 +526,7 @@ main {
   background: var(--bg);
   color: var(--text);
 }
-.tag-aviso { background: var(--sand-bg); color: #7a5420; }
+.tag-aviso { background: var(--sand-bg); color: var(--sand-text); }
 
 .vote-btn {
   border: 1px solid var(--border);
@@ -531,8 +562,8 @@ main {
   cursor: pointer;
 }
 
-.ut-pendiente { background: #ece9e1; color: var(--muted); }
-.ut-entregada { background: var(--sand-bg); color: #7a5420; }
+.ut-pendiente { background: var(--subtle-bg); color: var(--muted); }
+.ut-entregada { background: var(--sand-bg); color: var(--sand-text); }
 .ut-aprobada { background: var(--sage); color: #fff; }
 
 /* 4.6 Ajustes: Selector de matrícula */
@@ -566,7 +597,7 @@ main {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(20, 20, 18, 0.45);
+  background: var(--backdrop);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -597,7 +628,7 @@ main {
   left: 50%;
   transform: translateX(-50%);
   background: var(--text);
-  color: #fff;
+  color: var(--inv-text);
   padding: 9px 16px;
   border-radius: 999px;
   font-size: 13px;
