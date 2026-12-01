@@ -1,8 +1,30 @@
+/* ==========================================================================
+   ÍNDICE DE WORKER - Víctimas del Diseño de Aplicaciones (worker.js)
+   ==========================================================================
+   1.   ENTRYPOINT DEL WORKER (fetch)
+        1.1  POST /api/validar-codigo (Código de invitación)
+        1.2  GET  /api/moodle         (Proxy seguro .ics Educastur)
+        1.3  Estáticos /public        (env.ASSETS)
+
+   2.   UTILIDADES HTTP
+        2.1  Respuesta JSON (json)
+
+   3.   PARSER DE MOODLE (.ICS)
+        3.1  parsearICS       (Lectura de VEVENT y armado de eventos)
+        3.2  detectarModulo   (Mapeo de CATEGORIES / SUMMARY / DESCRIPTION a código DAW)
+        3.3  extraerCampo     (Extracción de propiedades iCalendar)
+        3.4  parsearFechaICS  (Conversión de fechas iCalendar a Date)
+   ========================================================================== */
+
+
+/* ==========================================================================
+   1. ENTRYPOINT DEL WORKER
+   ========================================================================== */
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // 1. Validar código de invitación de clase
+    // 1.1 Validar código de invitación de clase
     if (url.pathname === "/api/validar-codigo" && request.method === "POST") {
       try {
         const body = await request.json();
@@ -17,7 +39,7 @@ export default {
       }
     }
 
-    // 2. Proxy seguro Moodle .ics (solo dominio oficial educastur.es)
+    // 1.2 Proxy seguro Moodle .ics (solo dominio oficial educastur.es)
     if (url.pathname === "/api/moodle" && request.method === "GET") {
       const icsUrl = url.searchParams.get("url");
       if (!icsUrl) return json({ ok: false, error: "Falta el parámetro url" }, 400);
@@ -50,11 +72,17 @@ export default {
       }
     }
 
-    // 3. Servir archivos estáticos de /public
+    // 1.3 Servir archivos estáticos de /public
     return env.ASSETS.fetch(request);
   }
 };
 
+
+/* ==========================================================================
+   2. UTILIDADES HTTP
+   ========================================================================== */
+
+// 2.1 Respuesta JSON
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -62,6 +90,12 @@ function json(data, status = 200) {
   });
 }
 
+
+/* ==========================================================================
+   3. PARSER DE MOODLE (.ICS)
+   ========================================================================== */
+
+// 3.1 Lectura de VEVENT y armado de eventos
 function parsearICS(texto) {
   const limpio = texto.replace(/\r\n[ \t]/g, "").replace(/\n[ \t]/g, "");
   const bloques = limpio.split("BEGIN:VEVENT").slice(1);
@@ -70,17 +104,27 @@ function parsearICS(texto) {
 
   for (const bloque of bloques) {
     const cuerpo = bloque.split("END:VEVENT")[0];
-    const titulo = extraerCampo(cuerpo, "SUMMARY");
+    const uid = extraerCampo(cuerpo, "UID");
+    const tituloRaw = extraerCampo(cuerpo, "SUMMARY");
     const inicioRaw = extraerCampo(cuerpo, "DTSTART");
-    const categoria = extraerCampo(cuerpo, "CATEGORIES");
+    const categoriaRaw = extraerCampo(cuerpo, "CATEGORIES");
+    const descripcionRaw = extraerCampo(cuerpo, "DESCRIPTION");
     const fecha = parsearFechaICS(inicioRaw);
 
-    if (titulo && fecha && fecha.getTime() >= ahora) {
+    if (tituloRaw && fecha && fecha.getTime() >= ahora) {
+      const titulo = limpiarTextoICS(tituloRaw);
+      const categoria = limpiarTextoICS(categoriaRaw);
+      const descripcion = limpiarTextoICS(descripcionRaw);
+
       eventos.push({
-        id: "ics-" + fecha.getTime() + "-" + titulo.slice(0, 12),
-        titulo: titulo.replace(/\\,/g, ",").replace(/\\n/g, " "),
-        modulo_id: categoria ? categoria.split(",")[0].trim().slice(0, 12) : "MOODLE",
-        tipo: /examen|prueba/i.test(titulo) ? "examen" : /tutor/i.test(titulo) ? "tutoria" : "entrega",
+        id: uid ? `ics-${uid}` : `ics-${fecha.getTime()}-${titulo.slice(0, 12)}`,
+        titulo,
+        modulo_id: detectarModulo(categoria, titulo, descripcion),
+        tipo: /examen|parcial|prueba|convocatoria/i.test(titulo)
+          ? "examen"
+          : /tutor|videoconferencia|reuni[oó]n/i.test(titulo)
+            ? "tutoria"
+            : "entrega",
         fecha_hora: fecha.toISOString(),
         origen: "moodle"
       });
@@ -90,12 +134,60 @@ function parsearICS(texto) {
   return eventos.sort((a, b) => new Date(a.fecha_hora) - new Date(b.fecha_hora));
 }
 
+// 3.2 Mapeo de CATEGORIES / SUMMARY / DESCRIPTION a código de módulo DAW
+function detectarModulo(categoria = "", titulo = "", descripcion = "") {
+  // Orden importante: módulos específicos primero, DAW (Despliegue) después
+  // para evitar falsos positivos con prefijos tipo "2627_CFGS_DAW_DWES".
+  const mapa = [
+    ["DWES",  /\bDWES\b|ENTORNO SERVIDOR|\bSERVIDOR\b/],
+    ["DWEC",  /\bDWEC\b|ENTORNO CLIENTE|\bCLIENTE\b/],
+    ["DIW",   /\bDIW\b|DISE[ÑN]O DE INTERFACES|\bINTERFACES\b/],
+    ["PROY",  /\bPROY\b|\bPROYECTO\b/],
+    ["PROG",  /\bPROG\b|PROGRAMACI[ÓO]N/],
+    ["BBDD",  /\bBBDD\b|\bBD\b|BASES? DE DATOS/],
+    ["SI",    /\bSI\b|SISTEMAS INFORM[ÁA]TICOS/],
+    ["LMSGI", /\bLMSGI\b|\bLM\b|LENGUAJES? DE MARCAS/],
+    ["ED",    /\bED\b|ENTORNOS? DE DESARROLLO/],
+    ["IPE",   /\bIPE\b|\bFOL\b|\bEIE\b|ITINERARIO PERSONAL|EMPRESA E INICIATIVA/],
+    ["ING",   /\bING\b|INGL[ÉE]S/],
+    ["DIG",   /\bDIG\b|DIGITALIZACI[ÓO]N/],
+    ["SOST",  /\bSOST\b|SOSTENIBILIDAD/],
+    ["DAW",   /DESPLIEGUE|\bDEAW\b|\bDAW\b/]
+  ];
+
+  const buscar = (texto) => {
+    const up = texto.toUpperCase();
+    for (const [codigo, regex] of mapa) {
+      if (regex.test(up)) return codigo;
+    }
+    return null;
+  };
+
+  const detectado = buscar(categoria) || buscar(titulo) || buscar(descripcion);
+  if (detectado) return detectado;
+
+  // Respaldo: si Educastur usa un nombre fuera del mapa, mostrar categoría limpia
+  const catLimpia = categoria.split(",")[0].trim();
+  return catLimpia ? catLimpia.slice(0, 20) : "MOODLE";
+}
+
+// 3.3 Extracción y limpieza de campos iCalendar
 function extraerCampo(bloque, campo) {
   const regex = new RegExp(`^${campo}(?:;[^:]*)?:(.*)$`, "m");
   const match = bloque.match(regex);
   return match ? match[1].trim() : "";
 }
 
+function limpiarTextoICS(txt = "") {
+  return txt
+    .replace(/\\,/g, ",")
+    .replace(/\\;/g, ";")
+    .replace(/\\n/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// 3.4 Conversión de fechas iCalendar a Date
 function parsearFechaICS(raw) {
   if (!raw) return null;
   const m = raw.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?/);
