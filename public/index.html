@@ -14,14 +14,15 @@
           3.1  Cabecera (Marca, Tema, Sync .ics y Perfil)
           3.2  Vistas del cuerpo (<main>)
                3.2.1  Inicio: Hero, Siguiente, Exámenes (desplegables), Avisos y Módulos
-               3.2.2  Detalle de Módulo (Recursos, Checklist UTs y Fechas)
-               3.2.3  Comunidad (Generales, Top +1 y Avisos)
+               3.2.2  Detalle de Módulo (Recursos, Guías, Checklist UTs y Fechas)
+               3.2.3  Comunidad tipo Blog (Buscador, Pestañas, Chips y Feed)
                3.2.4  Calendario unificado (Comunidad + Moodle .ics)
                3.2.5  Ajustes (Radar .ics, Matrícula/NotebookLM y Sesión)
+               3.2.6  Lectura de Artículo / Guía (#view-articulo)
           3.3  Barra de navegación inferior fija (.bottom-nav)
 
      4.   MODALES, FEEDBACK Y SCRIPTS
-          4.1  Modal Aportar Recurso / Aviso (#modal-aportar)
+          4.1  Modal Aportar / Editar Recurso, Aviso o Guía (#modal-aportar)
           4.2  Modal Añadir Evento (#modal-evento)
           4.3  Toast y carga de app.js
      ========================================================================== -->
@@ -176,7 +177,7 @@
         </div>
 
         <div id="mod-tabs" class="tabs">
-          <button class="tab-btn active" data-modtab="recursos">Recursos y Avisos</button>
+          <button class="tab-btn active" data-modtab="recursos">Guías y Recursos</button>
           <button class="tab-btn" data-modtab="uts">Checklist UTs</button>
           <button class="tab-btn" data-modtab="fechas">Fechas</button>
         </div>
@@ -193,13 +194,19 @@
         </div>
       </section>
 
-      <!-- 3.2.3 Comunidad -->
+      <!-- 3.2.3 Comunidad tipo Blog -->
       <section id="view-comunidad" class="list hidden">
-        <div id="com-tabs" class="tabs">
-          <button class="tab-btn active" data-comtab="general">Generales</button>
-          <button class="tab-btn" data-comtab="top">Top +1</button>
-          <button class="tab-btn" data-comtab="avisos">Avisos</button>
+        <div class="search-wrap">
+          <input id="com-search" class="search-input" type="search" placeholder="Buscar guías, avisos, docker, php...">
+          <button id="btn-clear-search" class="search-clear hidden" type="button" aria-label="Limpiar búsqueda">✕</button>
         </div>
+        <div id="com-tabs" class="tabs">
+          <button class="tab-btn active" data-comtab="recientes">Recientes</button>
+          <button class="tab-btn" data-comtab="guias">Guías</button>
+          <button class="tab-btn" data-comtab="avisos">Avisos</button>
+          <button class="tab-btn" data-comtab="top">Top +1</button>
+        </div>
+        <div id="com-mod-filter" class="chips"></div>
         <div id="com-list" class="list"></div>
       </section>
 
@@ -238,6 +245,30 @@
           <button id="btn-logout" class="btn btn-terracotta btn-full">Cerrar sesión</button>
         </div>
       </section>
+
+      <!-- 3.2.6 Lectura de Artículo / Guía -->
+      <section id="view-articulo" class="list hidden">
+        <div class="article-topbar">
+          <button id="btn-back-articulo" class="btn btn-outline btn-sm">← Volver</button>
+          <div class="article-actions">
+            <div id="art-owner-actions" class="article-actions hidden">
+              <button id="btn-art-edit" class="btn btn-outline btn-sm" type="button">Editar</button>
+              <button id="btn-art-delete" class="btn btn-terracotta btn-sm" type="button">Borrar</button>
+            </div>
+            <button id="btn-art-vote" class="vote-btn" type="button">+0</button>
+          </div>
+        </div>
+
+        <article class="card article-card">
+          <div id="art-meta" class="item-meta"></div>
+          <h2 id="art-title" class="article-title"></h2>
+          <a id="art-link" class="article-link-box hidden" target="_blank" rel="noopener">
+            <span>🔗 Abrir enlace externo</span>
+            <span id="art-link-url" class="article-link-url"></span>
+          </a>
+          <div id="art-body" class="md-body"></div>
+        </article>
+      </section>
     </main>
 
     <!-- 3.3 Barra de navegación inferior fija -->
@@ -267,11 +298,11 @@
        4. MODALES, FEEDBACK Y SCRIPTS
        ======================================================================== -->
 
-  <!-- 4.1 Modal Aportar Recurso / Aviso -->
+  <!-- 4.1 Modal Aportar / Editar Recurso, Aviso o Guía -->
   <div id="modal-aportar" class="modal-backdrop hidden">
     <form id="form-aportar" class="modal-sheet">
       <div class="modal-head">
-        <h3>Aportar en 10 segundos</h3>
+        <h3 id="modal-aportar-title">Aportar en 10 segundos</h3>
         <button type="button" class="btn btn-outline btn-sm" data-close="modal-aportar">✕</button>
       </div>
       <div class="field">
@@ -283,6 +314,7 @@
           <label>Tipo</label>
           <select id="ap-tipo">
             <option value="aviso">⚠️ Aviso de supervivencia</option>
+            <option value="guia">📝 Guía / Artículo</option>
             <option value="enlace">🔗 Enlace útil</option>
             <option value="herramienta">🛠️ Herramienta</option>
           </select>
@@ -293,7 +325,7 @@
         </div>
       </div>
       <div class="field">
-        <label>Título o aviso</label>
+        <label>Título</label>
         <input id="ap-titulo" type="text" required placeholder="Ojo con la versión de PHP en la UT3...">
       </div>
       <div class="field">
@@ -301,10 +333,13 @@
         <input id="ap-url" type="url" placeholder="https://...">
       </div>
       <div class="field">
-        <label>Nota extra (opcional)</label>
-        <textarea id="ap-nota" rows="2" placeholder="Detalles rápidos..."></textarea>
+        <label id="ap-nota-label">Nota o contenido (opcional)</label>
+        <textarea id="ap-nota" rows="3" placeholder="Detalles rápidos..."></textarea>
+        <p id="ap-md-hint" class="md-hint hidden">
+          Markdown: <code>## Título</code> · <code>**negrita**</code> · <code>- lista</code> · <code>`código`</code> · <code>```bloque```</code>
+        </p>
       </div>
-      <button type="submit" class="btn btn-sage btn-full">Publicar</button>
+      <button id="btn-submit-aportar" type="submit" class="btn btn-sage btn-full">Publicar</button>
     </form>
   </div>
 
