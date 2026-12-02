@@ -132,7 +132,7 @@ function parsearICS(texto) {
   return eventos.sort((a, b) => new Date(a.fecha_hora) - new Date(b.fecha_hora));
 }
 
-// 3.2 Mapeo limpio desde CATEGORIES de Moodle (sin falsos positivos de DESCRIPTION)
+// 3.2 Mapeo limpio desde CATEGORIES de Moodle
 function detectarModulo(categoria = "") {
   const catRaw = categoria.split(",")[0].trim();
   if (!catRaw) return "MOODLE";
@@ -153,6 +153,7 @@ function detectarModulo(categoria = "") {
   if (/\bFSE\b|\bPOLL\b|\bFPAD\b/.test(norm)) return "GENERAL";
 
   const mapa = [
+    ["OPT",   /\bPA0391\b|\bOPT\b|OPTATIVA|\bAWS\b/],
     ["DWES",  /\bDWES\b|\b0613\b|ENTORNO SERVIDOR|\bSERVIDOR\b/],
     ["DWEC",  /\bDWEC\b|\b0612\b|ENTORNO CLIENTE|\bCLIENTE\b/],
     ["DIW",   /\bDIW\b|\b0615\b|DISENO DE INTERFACES|\bINTERFACES\b/],
@@ -173,7 +174,6 @@ function detectarModulo(categoria = "") {
     if (regex.test(norm)) return codigo;
   }
 
-  // Si Educastur usa un código distinto (ej: PA_AWS, OPT...), mostrarlo sin el prefijo largo
   return (sinPrefijo || catRaw).slice(0, 24);
 }
 
