@@ -19,7 +19,7 @@
         4.2  Cambio de vista (switchView)
 
    5.   HELPERS DE DATOS
-        5.1  Módulos, eventos próximos, votos, progreso y NotebookLM
+        5.1  Módulos, eventos próximos (con filtro .ics por matrícula), votos, progreso y NotebookLM
 
    6.   RENDERS DE VISTAS
         6.1  Orquestador y Onboarding
@@ -389,11 +389,22 @@ function getMisModulos() {
   return state.modulos.filter((m) => state.matriculas.has(m.id));
 }
 
+function isMoodleEventoVisible(ev, misIds, conocidosIds) {
+  const mod = ev.modulo_id;
+  if (!mod || mod === "GENERAL" || mod === "MOODLE") return true;
+  if (!conocidosIds.has(mod)) return true; // Códigos sin mapear o aún no dados de alta en modulos
+  return misIds.has(mod);
+}
+
 function getAllUpcomingEvents() {
   const misIds = new Set(state.matriculas.keys());
+  const conocidosIds = new Set(state.modulos.map((m) => m.id));
   const com = state.eventos.filter((e) => !e.modulo_id || misIds.has(e.modulo_id));
   const includeIcs = $("toggle-moodle-ics")?.checked ?? true;
-  const all = includeIcs ? [...com, ...state.moodleEventos] : com;
+  const ics = includeIcs
+    ? state.moodleEventos.filter((e) => isMoodleEventoVisible(e, misIds, conocidosIds))
+    : [];
+  const all = [...com, ...ics];
   const now = Date.now() - 3600000;
   return all
     .filter((e) => new Date(e.fecha_hora).getTime() >= now && !state.doneEvents.has(e.id))
@@ -875,9 +886,13 @@ async function syncMoodleIcs(notify) {
       return;
     }
     state.moodleEventos = data.eventos || [];
+    const misIds = new Set(state.matriculas.keys());
+    const conocidosIds = new Set(state.modulos.map((m) => m.id));
+    const visibles = state.moodleEventos.filter((e) => isMoodleEventoVisible(e, misIds, conocidosIds)).length;
+
     $("ics-status-dot").classList.add("ok");
-    $("ics-feedback").textContent = `Sincronizado: ${state.moodleEventos.length} eventos próximos.`;
-    if (notify) showToast(`Moodle sincronizado (${state.moodleEventos.length} fechas)`);
+    $("ics-feedback").textContent = `Sincronizado: ${visibles} eventos de tu matrícula (${state.moodleEventos.length} en total).`;
+    if (notify) showToast(`Moodle sincronizado (${visibles} fechas de tu matrícula)`);
     renderInicio();
     renderCalendario();
     if (state.currentView === "modulo" && state.currentModuloId) {
