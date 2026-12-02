@@ -11,7 +11,7 @@
 
    3.   PARSER DE MOODLE (.ICS)
         3.1  parsearICS       (Lectura de VEVENT y armado de eventos)
-        3.2  detectarModulo   (Mapeo de CATEGORIES / SUMMARY / DESCRIPTION a código DAW)
+        3.2  detectarModulo   (Mapeo limpio desde CATEGORIES de Moodle)
         3.3  extraerCampo     (Extracción y limpieza de propiedades iCalendar)
         3.4  parsearFechaICS  (Conversión de fechas iCalendar a Date)
    ========================================================================== */
@@ -108,18 +108,16 @@ function parsearICS(texto) {
     const tituloRaw = extraerCampo(cuerpo, "SUMMARY");
     const inicioRaw = extraerCampo(cuerpo, "DTSTART");
     const categoriaRaw = extraerCampo(cuerpo, "CATEGORIES");
-    const descripcionRaw = extraerCampo(cuerpo, "DESCRIPTION");
     const fecha = parsearFechaICS(inicioRaw);
 
     if (tituloRaw && fecha && fecha.getTime() >= ahora) {
       const titulo = limpiarTextoICS(tituloRaw);
       const categoria = limpiarTextoICS(categoriaRaw);
-      const descripcion = limpiarTextoICS(descripcionRaw);
 
       eventos.push({
         id: uid ? `ics-${uid}` : `ics-${fecha.getTime()}-${titulo.slice(0, 12)}`,
         titulo,
-        modulo_id: detectarModulo(categoria, titulo, descripcion),
+        modulo_id: detectarModulo(categoria),
         tipo: /examen|parcial|prueba|convocatoria/i.test(titulo)
           ? "examen"
           : /tutor|videoconferencia|reuni[oó]n/i.test(titulo)
@@ -134,9 +132,14 @@ function parsearICS(texto) {
   return eventos.sort((a, b) => new Date(a.fecha_hora) - new Date(b.fecha_hora));
 }
 
-// 3.2 Mapeo de CATEGORIES / SUMMARY / DESCRIPTION a código de módulo DAW
-function detectarModulo(categoria = "", titulo = "", descripcion = "") {
-  // Normaliza tildes y convierte _, -, /, . en espacios para que \b funcione siempre
+// 3.2 Mapeo limpio desde CATEGORIES de Moodle (sin falsos positivos de DESCRIPTION)
+function detectarModulo(categoria = "") {
+  const catRaw = categoria.split(",")[0].trim();
+  if (!catRaw) return "MOODLE";
+
+  // Quitar prefijo de centro y ciclo de Educastur (ej: "33028684_2ºIFC303VLFP_")
+  const sinPrefijo = catRaw.replace(/^\d+_[12]?[º°]?[A-Z0-9]+_/i, "").trim();
+
   const normalizar = (txt = "") =>
     txt
       .toUpperCase()
@@ -144,7 +147,11 @@ function detectarModulo(categoria = "", titulo = "", descripcion = "") {
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/[_\-/.:,;()[\]]+/g, " ");
 
-  // Orden importante: módulos específicos primero, DAW (Despliegue) al final
+  const norm = normalizar(sinPrefijo || catRaw);
+
+  // Encuestas o avisos generales de FPaD / FSE
+  if (/\bFSE\b|\bPOLL\b|\bFPAD\b/.test(norm)) return "GENERAL";
+
   const mapa = [
     ["DWES",  /\bDWES\b|\b0613\b|ENTORNO SERVIDOR|\bSERVIDOR\b/],
     ["DWEC",  /\bDWEC\b|\b0612\b|ENTORNO CLIENTE|\bCLIENTE\b/],
@@ -162,20 +169,12 @@ function detectarModulo(categoria = "", titulo = "", descripcion = "") {
     ["DAW",   /\b0614\b|DESPLIEGUE|\bDEAW\b|\bDAW\b/]
   ];
 
-  const buscar = (texto) => {
-    const limpio = normalizar(texto);
-    for (const [codigo, regex] of mapa) {
-      if (regex.test(limpio)) return codigo;
-    }
-    return null;
-  };
+  for (const [codigo, regex] of mapa) {
+    if (regex.test(norm)) return codigo;
+  }
 
-  const detectado = buscar(categoria) || buscar(titulo) || buscar(descripcion);
-  if (detectado) return detectado;
-
-  // Respaldo: mostrar la categoría tal cual venga en Moodle
-  const catLimpia = categoria.split(",")[0].trim();
-  return catLimpia ? catLimpia.slice(0, 24) : "MOODLE";
+  // Si Educastur usa un código distinto (ej: PA_AWS, OPT...), mostrarlo sin el prefijo largo
+  return (sinPrefijo || catRaw).slice(0, 24);
 }
 
 // 3.3 Extracción y limpieza de campos iCalendar
