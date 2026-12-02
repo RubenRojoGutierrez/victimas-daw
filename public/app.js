@@ -9,6 +9,7 @@
         2.1  Seguridad (esc, safeUrl)
         2.2  UI helpers y Modo Oscuro (showToast, showScreen, tema)
         2.3  Formateo de fechas y cuentas atrás
+        2.4  Markdown seguro y extractos (renderMarkdown, stripMarkdown)
 
    3.   ARRANQUE, PWA Y AUTENTICACIÓN
         3.1  Service Worker e instalación PWA
@@ -24,13 +25,14 @@
    6.   RENDERS DE VISTAS
         6.1  Orquestador y Onboarding
         6.2  Inicio (Hero, Siguiente, Exámenes con desplegable Top 7, Avisos y Módulos)
-        6.3  Detalle de Módulo (Recursos, Checklist UTs y Fechas)
-        6.4  Comunidad y sistema de votos (+1)
-        6.5  Calendario y tarjetas de eventos
-        6.6  Ajustes
+        6.3  Detalle de Módulo (Guías/Recursos, Checklist UTs y Fechas)
+        6.4  Comunidad tipo Blog, tarjetas y sistema de votos (+1)
+        6.5  Vista de lectura de Artículo / Guía
+        6.6  Calendario y tarjetas de eventos
+        6.7  Ajustes
 
    7.   ACCIONES Y ESCRITURA EN SERVIDOR
-        7.1  Modal Aportar Recurso / Aviso
+        7.1  Modal Aportar / Editar Recurso, Aviso o Guía (y Borrar)
         7.2  Modal Añadir Evento
         7.3  Sincronización Moodle .ics y Matrícula
    ========================================================================== */
@@ -61,7 +63,12 @@ const state = {
   currentView: "inicio",
   currentModuloId: null,
   currentUtFilter: "TODAS",
-  currentComTab: "general",
+  currentComTab: "recientes",
+  comModFilter: "TODOS",
+  comSearch: "",
+  currentArticuloId: null,
+  prevViewBeforeArticulo: "comunidad",
+  editingRecursoId: null,
   expandEntregas: false,
   expandExamenes: false,
   deferredPrompt: null,
@@ -89,6 +96,13 @@ function safeUrl(url = "") {
   } catch {
     return "";
   }
+}
+
+function normSearch(str = "") {
+  return String(str)
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
 }
 
 // 2.2 UI helpers y Modo Oscuro
@@ -144,6 +158,166 @@ function formatShortDate(iso) {
   return new Date(iso).toLocaleString("es-ES", {
     day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"
   });
+}
+
+function formatRelativeDate(iso) {
+  if (!iso) return "";
+  const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  if (mins < 1) return "ahora";
+  if (mins < 60) return `hace ${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `hace ${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `hace ${days}d`;
+  return new Date(iso).toLocaleDateString("es-ES", { day: "2-digit", month: "short" });
+}
+
+// 2.4 Markdown seguro y extractos
+function stripMarkdown(md = "") {
+  return String(md)
+    .replace(/```[\s\S]*?```/g, " [código] ")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^>\s?/gm, "")
+    .replace(/[*_~]+/g, "")
+    .replace(/\n+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function formatInlineMd(escapedLine) {
+  const codeSlots = [];
+  let txt = escapedLine.replace(/`([^`]+)`/g, (_, code) => {
+    const idx = codeSlots.push(`<code>${code}</code>`) - 1;
+    return `@@INLINECODE_${idx}@@`;
+  });
+
+  txt = txt.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, rawUrl) => {
+    const clean = safeUrl(rawUrl.replace(/&amp;/g, "&"));
+    return clean
+      ? `<a href="${esc(clean)}" target="_blank" rel="noopener">${label}</a>`
+      : label;
+  });
+
+  txt = txt
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[\s(])\*([^*]+)\*(?=[\s).,!?:;]|$)/g, "$1<em>$2</em>");
+
+  return txt.replace(/@@INLINECODE_(\d+)@@/g, (_, i) => codeSlots[Number(i)]);
+}
+
+function renderMarkdown(raw = "") {
+  const text = String(raw || "").replace(/\r\n/g, "\n").trim();
+  if (!text) return "";
+
+  // 1. Extraer bloques de código antes de parsear líneas
+  const codeBlocks = [];
+  const withPlaceholders = text.replace(/```([a-zA-Z0-9_+-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+    const cleanCode = code.replace(/\n$/, "");
+    const label = esc((lang || "código").slice(0, 16));
+    const html = `
+      <div class="code-block">
+        <div class="code-head">
+          <span>${label}</span>
+          <button type="button" class="copy-code-btn">Copiar</button>
+        </div>
+        <pre><code>${esc(cleanCode)}</code></pre>
+      </div>
+    `;
+    const idx = codeBlocks.push(html) - 1;
+    return `\n@@CODEBLOCK_${idx}@@\n`;
+  });
+
+  // 2. Parsear bloques línea a línea (todo el texto pasa por esc())
+  const lines = withPlaceholders.split("\n");
+  const out = [];
+  let listType = null; // "ul" | "ol" | null
+  let pBuf = [];
+
+  const flushP = () => {
+    if (!pBuf.length) return;
+    out.push(`<p>${pBuf.join("<br>")}</p>`);
+    pBuf = [];
+  };
+  const closeList = () => {
+    if (!listType) return;
+    out.push(`</${listType}>`);
+    listType = null;
+  };
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      flushP();
+      closeList();
+      continue;
+    }
+
+    const cbMatch = trimmed.match(/^@@CODEBLOCK_(\d+)@@$/);
+    if (cbMatch) {
+      flushP();
+      closeList();
+      out.push(codeBlocks[Number(cbMatch[1])]);
+      continue;
+    }
+
+    const h3 = trimmed.match(/^###\s+(.+)$/);
+    if (h3) {
+      flushP();
+      closeList();
+      out.push(`<h3>${formatInlineMd(esc(h3[1]))}</h3>`);
+      continue;
+    }
+
+    const h2 = trimmed.match(/^#{1,2}\s+(.+)$/);
+    if (h2) {
+      flushP();
+      closeList();
+      out.push(`<h2>${formatInlineMd(esc(h2[1]))}</h2>`);
+      continue;
+    }
+
+    const bq = trimmed.match(/^>\s?(.*)$/);
+    if (bq) {
+      flushP();
+      closeList();
+      out.push(`<blockquote>${formatInlineMd(esc(bq[1]))}</blockquote>`);
+      continue;
+    }
+
+    const ul = trimmed.match(/^[-*]\s+(.+)$/);
+    if (ul) {
+      flushP();
+      if (listType !== "ul") {
+        closeList();
+        out.push("<ul>");
+        listType = "ul";
+      }
+      out.push(`<li>${formatInlineMd(esc(ul[1]))}</li>`);
+      continue;
+    }
+
+    const ol = trimmed.match(/^\d+\.\s+(.+)$/);
+    if (ol) {
+      flushP();
+      if (listType !== "ol") {
+        closeList();
+        out.push("<ol>");
+        listType = "ol";
+      }
+      out.push(`<li>${formatInlineMd(esc(ol[1]))}</li>`);
+      continue;
+    }
+
+    closeList();
+    pBuf.push(formatInlineMd(esc(line)));
+  }
+
+  flushP();
+  closeList();
+  return out.join("");
 }
 
 
@@ -301,6 +475,30 @@ function bindEvents() {
   $("btn-back-inicio").addEventListener("click", () => switchView("inicio"));
   $("btn-sync-ics").addEventListener("click", () => syncMoodleIcs(true));
 
+  // Volver desde lectura de artículo
+  $("btn-back-articulo")?.addEventListener("click", () => {
+    const dest = state.prevViewBeforeArticulo || "comunidad";
+    if (dest === "modulo" && state.currentModuloId) {
+      switchView("modulo");
+      const mod = state.modulos.find((m) => m.id === state.currentModuloId);
+      if (mod) renderModuloDetalle(mod);
+    } else {
+      switchView(dest === "articulo" ? "comunidad" : dest);
+    }
+  });
+
+  // Acciones en vista de lectura de artículo
+  $("btn-art-vote")?.addEventListener("click", () => {
+    if (state.currentArticuloId) toggleVote(state.currentArticuloId);
+  });
+  $("btn-art-edit")?.addEventListener("click", () => {
+    const r = state.recursos.find((x) => x.id === state.currentArticuloId);
+    if (r) openModalAportar(r);
+  });
+  $("btn-art-delete")?.addEventListener("click", () => {
+    if (state.currentArticuloId) deleteRecurso(state.currentArticuloId);
+  });
+
   // Desplegables de Inicio (7 próximas entregas / exámenes)
   const toggleEntregas = () => {
     state.expandEntregas = !state.expandEntregas;
@@ -325,7 +523,7 @@ function bindEvents() {
     });
   });
 
-  // Pestañas de comunidad
+  // Pestañas y buscador de comunidad
   $("com-tabs").addEventListener("click", (e) => {
     const btn = e.target.closest(".tab-btn");
     if (!btn) return;
@@ -334,9 +532,23 @@ function bindEvents() {
     renderComunidad();
   });
 
+  $("com-search")?.addEventListener("input", (e) => {
+    state.comSearch = e.target.value;
+    $("btn-clear-search")?.classList.toggle("hidden", !state.comSearch.trim());
+    renderComunidad();
+  });
+
+  $("btn-clear-search")?.addEventListener("click", () => {
+    state.comSearch = "";
+    if ($("com-search")) $("com-search").value = "";
+    $("btn-clear-search")?.classList.add("hidden");
+    renderComunidad();
+  });
+
   // Modales
-  $("btn-fab-aportar").addEventListener("click", openModalAportar);
+  $("btn-fab-aportar").addEventListener("click", () => openModalAportar(null));
   $("btn-open-evento").addEventListener("click", openModalEvento);
+  $("ap-tipo")?.addEventListener("change", syncAportarModalFields);
   document.querySelectorAll("[data-close]").forEach((b) => {
     b.addEventListener("click", () => $(b.dataset.close).classList.add("hidden"));
   });
@@ -366,17 +578,19 @@ function bindEvents() {
 // 4.2 Cambio de vista
 function switchView(view) {
   state.currentView = view;
-  if (view !== "modulo") state.currentModuloId = null;
-  ["inicio", "modulo", "comunidad", "calendario", "ajustes"].forEach((v) => {
-    $("view-" + v).classList.toggle("hidden", v !== view);
+  if (view !== "modulo" && view !== "articulo") state.currentModuloId = null;
+  ["inicio", "modulo", "comunidad", "calendario", "ajustes", "articulo"].forEach((v) => {
+    $("view-" + v)?.classList.toggle("hidden", v !== view);
   });
+  const navActive = view === "articulo" ? state.prevViewBeforeArticulo : view;
   document.querySelectorAll(".nav-btn[data-view]").forEach((b) => {
-    b.classList.toggle("active", b.dataset.view === view);
+    b.classList.toggle("active", b.dataset.view === navActive);
   });
   if (view === "inicio") renderInicio();
   if (view === "comunidad") renderComunidad();
   if (view === "calendario") renderCalendario();
   if (view === "ajustes") renderAjustes();
+  window.scrollTo({ top: 0, behavior: "instant" });
 }
 
 
@@ -552,11 +766,11 @@ function renderInicio() {
     const a = avisos[0];
     $("pill-aviso-text").textContent = `${a.modulo_id || "DAW"}${a.ut ? " · " + a.ut : ""}: ${a.titulo}`;
     $("pill-aviso-votes").textContent = `+${getVoteCount(a.id)}`;
-    $("pill-aviso").onclick = () => (a.modulo_id ? openModulo(a.modulo_id) : switchView("comunidad"));
+    $("pill-aviso").onclick = () => openArticulo(a.id);
   } else {
     $("pill-aviso-text").textContent = "Sin avisos todavía. ¡Aporta el primero con +!";
     $("pill-aviso-votes").textContent = "";
-    $("pill-aviso").onclick = openModalAportar;
+    $("pill-aviso").onclick = () => openModalAportar(null);
   }
 
   // Grid 2x2 de Mis Módulos
@@ -603,7 +817,7 @@ function openModulo(moduloId) {
   $("mod-subtitle").textContent = mod.nombre;
   $("btn-mod-notebook").onclick = () => openNotebook(mod.id);
 
-  // Reset pestaña activa a Recursos
+  // Reset pestaña activa a Guías y Recursos
   document.querySelectorAll("#mod-tabs .tab-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.modtab === "recursos");
   });
@@ -628,15 +842,15 @@ function renderModuloDetalle(mod) {
     });
   });
 
-  // Recursos filtrados
+  // Guías y recursos filtrados
   const recs = state.recursos
     .filter((r) => r.modulo_id === mod.id && (state.currentUtFilter === "TODAS" || (r.ut || "").toUpperCase() === state.currentUtFilter))
     .sort((a, b) => getVoteCount(b.id) - getVoteCount(a.id));
 
   $("mod-recursos-list").innerHTML = recs.length
     ? recs.map(renderRecursoCard).join("")
-    : `<div class="card" style="font-size:13px;color:var(--muted);">Sin recursos todavía para ${esc(state.currentUtFilter)}. Pulsa <strong>+</strong> para aportar.</div>`;
-  bindVoteButtons($("mod-recursos-list"));
+    : `<div class="card" style="font-size:13px;color:var(--muted);">Sin guías ni recursos todavía para ${esc(state.currentUtFilter)}. Pulsa <strong>+</strong> para aportar.</div>`;
+  bindRecursoCards($("mod-recursos-list"));
 
   // Checklist UTs
   $("mod-uts-list").innerHTML = Array.from({ length: mod.total_uts }, (_, i) => {
@@ -672,68 +886,185 @@ function renderModuloDetalle(mod) {
     : `<div class="card" style="font-size:13px;color:var(--muted);">No hay fechas registradas para ${esc(mod.id)}.</div>`;
 }
 
-// 6.4 Comunidad y sistema de votos (+1)
+// 6.4 Comunidad tipo Blog, tarjetas y sistema de votos (+1)
+function getTipoBadge(tipo) {
+  if (tipo === "guia") return `<span class="tag tag-guia">📝 guía</span>`;
+  if (tipo === "aviso") return `<span class="tag tag-aviso">⚠️ aviso</span>`;
+  return `<span class="tag">${esc(tipo)}</span>`;
+}
+
 function renderRecursoCard(r) {
   const votes = getVoteCount(r.id);
   const voted = hasVoted(r.id);
-  const link = safeUrl(r.url || "");
+  const excerpt = r.nota ? stripMarkdown(r.nota) : "";
+  const rel = formatRelativeDate(r.creado_en);
   return `
-    <div class="item-card">
+    <div class="item-card clickable" data-open-art="${esc(r.id)}">
       <div class="item-top">
-        <div>
-          <div class="item-title">${link ? `<a href="${esc(link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;">${esc(r.titulo)}</a>` : esc(r.titulo)}</div>
-          ${r.nota ? `<p style="font-size:12.5px;color:var(--muted);margin-top:3px;">${esc(r.nota)}</p>` : ""}
+        <div style="min-width:0;flex:1;">
+          <div class="item-title">${esc(r.titulo)}</div>
+          ${excerpt ? `<div class="item-excerpt">${esc(excerpt)}</div>` : ""}
         </div>
         <button class="vote-btn ${voted ? "voted" : ""}" data-vote="${esc(r.id)}">+${votes}</button>
       </div>
       <div class="item-meta">
-        <span class="tag ${r.tipo === "aviso" ? "tag-aviso" : ""}">${esc(r.tipo)}</span>
+        ${getTipoBadge(r.tipo)}
         ${r.modulo_id ? `<span class="tag">${esc(r.modulo_id)}</span>` : `<span class="tag">GENERAL</span>`}
         ${r.ut ? `<span class="tag">${esc(r.ut)}</span>` : ""}
-        <span>por ${esc(r.autor_nombre)}</span>
+        ${r.url ? `<span>🔗</span>` : ""}
+        <span>por ${esc(r.autor_nombre)}${rel ? " · " + rel : ""}</span>
       </div>
     </div>
   `;
 }
 
-function bindVoteButtons(container) {
+async function toggleVote(id) {
+  if (hasVoted(id)) {
+    state.votos = state.votos.filter((v) => !(v.recurso_id === id && v.usuario_id === state.user.id));
+    await sb.from("votos_recursos").delete().eq("usuario_id", state.user.id).eq("recurso_id", id);
+  } else {
+    state.votos.push({ usuario_id: state.user.id, recurso_id: id });
+    await sb.from("votos_recursos").insert({ usuario_id: state.user.id, recurso_id: id });
+  }
+  if (state.currentView === "articulo" && state.currentArticuloId === id) {
+    renderArticulo();
+  } else if (state.currentView === "modulo" && state.currentModuloId) {
+    renderModuloDetalle(state.modulos.find((m) => m.id === state.currentModuloId));
+  } else {
+    renderComunidad();
+  }
+  renderInicio();
+}
+
+function bindRecursoCards(container) {
   container.querySelectorAll("[data-vote]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const id = btn.dataset.vote;
-      if (hasVoted(id)) {
-        state.votos = state.votos.filter((v) => !(v.recurso_id === id && v.usuario_id === state.user.id));
-        await sb.from("votos_recursos").delete().eq("usuario_id", state.user.id).eq("recurso_id", id);
-      } else {
-        state.votos.push({ usuario_id: state.user.id, recurso_id: id });
-        await sb.from("votos_recursos").insert({ usuario_id: state.user.id, recurso_id: id });
-      }
-      if (state.currentView === "modulo" && state.currentModuloId) {
-        renderModuloDetalle(state.modulos.find((m) => m.id === state.currentModuloId));
-      } else {
-        renderComunidad();
-      }
-      renderInicio();
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleVote(btn.dataset.vote);
     });
+  });
+  container.querySelectorAll("[data-open-art]").forEach((card) => {
+    card.addEventListener("click", () => openArticulo(card.dataset.openArt));
   });
 }
 
 function renderComunidad() {
+  // Chips de filtro por módulo
+  const chipsContainer = $("com-mod-filter");
+  if (chipsContainer) {
+    const chips = ["TODOS", "GENERAL", ...state.modulos.map((m) => m.id)];
+    chipsContainer.innerHTML = chips.map((c) => `
+      <button class="chip ${state.comModFilter === c ? "active" : ""}" data-cmod="${esc(c)}">${esc(c)}</button>
+    `).join("");
+    chipsContainer.querySelectorAll(".chip").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.comModFilter = b.dataset.cmod;
+        renderComunidad();
+      });
+    });
+  }
+
   let list = [...state.recursos];
-  if (state.currentComTab === "general") {
-    list = list.filter((r) => !r.modulo_id || r.tipo === "herramienta");
-  } else if (state.currentComTab === "top") {
-    list.sort((a, b) => getVoteCount(b.id) - getVoteCount(a.id));
+
+  // Filtro por pestaña
+  if (state.currentComTab === "guias") {
+    list = list.filter((r) => r.tipo === "guia");
   } else if (state.currentComTab === "avisos") {
     list = list.filter((r) => r.tipo === "aviso");
+  } else if (state.currentComTab === "top") {
+    list.sort((a, b) => getVoteCount(b.id) - getVoteCount(a.id));
+  }
+
+  // Filtro por módulo
+  if (state.comModFilter === "GENERAL") {
+    list = list.filter((r) => !r.modulo_id);
+  } else if (state.comModFilter !== "TODOS") {
+    list = list.filter((r) => r.modulo_id === state.comModFilter);
+  }
+
+  // Filtro por buscador
+  const q = normSearch(state.comSearch.trim());
+  if (q) {
+    list = list.filter((r) => {
+      const hay = normSearch(`${r.titulo} ${r.nota || ""} ${r.modulo_id || "general"} ${r.ut || ""} ${r.autor_nombre || ""}`);
+      return hay.includes(q);
+    });
   }
 
   $("com-list").innerHTML = list.length
     ? list.map(renderRecursoCard).join("")
-    : `<div class="card" style="font-size:13px;color:var(--muted);">Aún no hay aportes aquí. Usa el botón <strong>+</strong> para estrenar la comunidad.</div>`;
-  bindVoteButtons($("com-list"));
+    : `<div class="card" style="font-size:13px;color:var(--muted);">No hay entradas que coincidan. Pulsa <strong>+</strong> para publicar una guía o aviso.</div>`;
+  bindRecursoCards($("com-list"));
 }
 
-// 6.5 Calendario y tarjetas de eventos
+// 6.5 Vista de lectura de Artículo / Guía
+function openArticulo(id) {
+  if (state.currentView !== "articulo") {
+    state.prevViewBeforeArticulo = state.currentView;
+  }
+  state.currentArticuloId = id;
+  renderArticulo();
+  switchView("articulo");
+}
+
+function renderArticulo() {
+  const r = state.recursos.find((x) => x.id === state.currentArticuloId);
+  if (!r) {
+    switchView("comunidad");
+    return;
+  }
+
+  const votes = getVoteCount(r.id);
+  const voted = hasVoted(r.id);
+  const btnVote = $("btn-art-vote");
+  btnVote.textContent = `+${votes}`;
+  btnVote.classList.toggle("voted", voted);
+
+  const isOwner = state.user && r.autor_id === state.user.id;
+  $("art-owner-actions")?.classList.toggle("hidden", !isOwner);
+
+  const rel = formatRelativeDate(r.creado_en);
+  const editTag = r.editado_en ? " · editado" : "";
+  $("art-meta").innerHTML = `
+    ${getTipoBadge(r.tipo)}
+    ${r.modulo_id ? `<span class="tag">${esc(r.modulo_id)}</span>` : `<span class="tag">GENERAL</span>`}
+    ${r.ut ? `<span class="tag">${esc(r.ut)}</span>` : ""}
+    <span>por ${esc(r.autor_nombre)}${rel ? " · " + rel : ""}${editTag}</span>
+  `;
+
+  $("art-title").textContent = r.titulo;
+
+  const link = safeUrl(r.url || "");
+  const linkEl = $("art-link");
+  if (link) {
+    linkEl.href = link;
+    $("art-link-url").textContent = link.replace(/^https?:\/\//, "");
+    linkEl.classList.remove("hidden");
+  } else {
+    linkEl.classList.add("hidden");
+  }
+
+  const bodyEl = $("art-body");
+  bodyEl.innerHTML = r.nota
+    ? renderMarkdown(r.nota)
+    : `<p style="color:var(--muted);font-size:13px;">Esta entrada no tiene texto adicional.</p>`;
+
+  // Botones de copiar dentro de bloques de código
+  bodyEl.querySelectorAll(".copy-code-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const code = btn.closest(".code-block")?.querySelector("pre code")?.textContent || "";
+      try {
+        await navigator.clipboard.writeText(code);
+        btn.textContent = "Copiado ✓";
+        setTimeout(() => { btn.textContent = "Copiar"; }, 1600);
+      } catch {
+        showToast("No se pudo copiar");
+      }
+    });
+  });
+}
+
+// 6.6 Calendario y tarjetas de eventos
 function renderEventoCard(e) {
   return `
     <div class="item-card">
@@ -757,7 +1088,7 @@ function renderCalendario() {
     : `<div class="card" style="font-size:13px;color:var(--muted);">No hay fechas próximas. Pulsa <strong>+ Evento</strong> o conecta tu .ics en Ajustes.</div>`;
 }
 
-// 6.6 Ajustes
+// 6.7 Ajustes
 function renderAjustes() {
   $("input-moodle-ics").value = state.perfil?.moodle_ics_url || "";
   $("user-info-label").textContent = `Conectado como @${state.perfil?.github_user || state.perfil?.nombre || "alumno"}`;
@@ -781,42 +1112,109 @@ function renderAjustes() {
    7. ACCIONES Y ESCRITURA EN SERVIDOR
    ========================================================================== */
 
-// 7.1 Modal Aportar Recurso / Aviso
-function openModalAportar() {
+// 7.1 Modal Aportar / Editar Recurso, Aviso o Guía (y Borrar)
+function syncAportarModalFields() {
+  const isGuia = $("ap-tipo")?.value === "guia";
+  const notaEl = $("ap-nota");
+  if (!notaEl) return;
+  notaEl.rows = isGuia ? 8 : 3;
+  notaEl.placeholder = isGuia
+    ? "## Pasos\n1. Instala...\n\n```bash\nnpm run dev\n```"
+    : "Detalles rápidos...";
+  if ($("ap-nota-label")) {
+    $("ap-nota-label").textContent = isGuia ? "Contenido de la guía (acepta Markdown)" : "Nota extra (opcional)";
+  }
+  $("ap-md-hint")?.classList.toggle("hidden", !isGuia);
+}
+
+function openModalAportar(recurso = null) {
+  const isEdit = Boolean(recurso && recurso.id);
+  state.editingRecursoId = isEdit ? recurso.id : null;
+
   const opts = [`<option value="">General / Comunidad</option>`].concat(
     state.modulos.map((m) => `<option value="${esc(m.id)}">${esc(m.id)} · ${esc(m.nombre)}</option>`)
   );
   $("ap-modulo").innerHTML = opts.join("");
-  if (state.currentModuloId) $("ap-modulo").value = state.currentModuloId;
-  $("ap-ut").value = state.currentUtFilter !== "TODAS" ? state.currentUtFilter : "";
-  $("ap-titulo").value = "";
-  $("ap-url").value = "";
-  $("ap-nota").value = "";
+
+  if (isEdit) {
+    $("modal-aportar-title").textContent = "Editar aporte";
+    $("btn-submit-aportar").textContent = "Guardar cambios";
+    $("ap-modulo").value = recurso.modulo_id || "";
+    $("ap-tipo").value = recurso.tipo || "aviso";
+    $("ap-ut").value = recurso.ut || "";
+    $("ap-titulo").value = recurso.titulo || "";
+    $("ap-url").value = recurso.url || "";
+    $("ap-nota").value = recurso.nota || "";
+  } else {
+    $("modal-aportar-title").textContent = "Aportar a la comunidad";
+    $("btn-submit-aportar").textContent = "Publicar";
+    $("ap-modulo").value = state.currentModuloId || (state.comModFilter !== "TODOS" && state.comModFilter !== "GENERAL" ? state.comModFilter : "");
+    $("ap-tipo").value = state.currentView === "comunidad" && state.currentComTab === "guias" ? "guia" : "aviso";
+    $("ap-ut").value = state.currentView === "modulo" && state.currentUtFilter !== "TODAS" ? state.currentUtFilter : "";
+    $("ap-titulo").value = "";
+    $("ap-url").value = "";
+    $("ap-nota").value = "";
+  }
+
+  syncAportarModalFields();
   $("modal-aportar").classList.remove("hidden");
 }
 
 async function submitAportar(e) {
   e.preventDefault();
-  const payload = {
+  const basePayload = {
     modulo_id: $("ap-modulo").value || null,
     tipo: $("ap-tipo").value,
     ut: $("ap-ut").value.trim().toUpperCase() || null,
     titulo: $("ap-titulo").value.trim(),
     url: $("ap-url").value.trim() || null,
-    nota: $("ap-nota").value.trim() || null,
-    autor_id: state.user.id,
-    autor_nombre: state.perfil?.github_user || state.perfil?.nombre || "Compañero"
+    nota: $("ap-nota").value.trim() || null
   };
 
-  const { error } = await sb.from("recursos").insert(payload);
-  if (error) return showToast("Error al publicar: " + error.message);
+  let error;
+  if (state.editingRecursoId) {
+    ({ error } = await sb
+      .from("recursos")
+      .update({ ...basePayload, editado_en: new Date().toISOString() })
+      .eq("id", state.editingRecursoId));
+  } else {
+    ({ error } = await sb.from("recursos").insert({
+      ...basePayload,
+      autor_id: state.user.id,
+      autor_nombre: state.perfil?.github_user || state.perfil?.nombre || "Compañero"
+    }));
+  }
 
+  if (error) return showToast("Error al guardar: " + error.message);
+
+  const wasEdit = Boolean(state.editingRecursoId);
+  state.editingRecursoId = null;
   $("modal-aportar").classList.add("hidden");
-  showToast("¡Aporte publicado!");
+  showToast(wasEdit ? "Cambios guardados" : "¡Aporte publicado!");
+
   await loadAppData();
   renderAll();
-  if (state.currentView === "modulo" && state.currentModuloId) {
+  if (state.currentView === "articulo" && state.currentArticuloId) {
+    renderArticulo();
+  } else if (state.currentView === "modulo" && state.currentModuloId) {
     renderModuloDetalle(state.modulos.find((m) => m.id === state.currentModuloId));
+  }
+}
+
+async function deleteRecurso(id) {
+  if (!confirm("¿Seguro que quieres borrar esta entrada?")) return;
+  const { error } = await sb.from("recursos").delete().eq("id", id);
+  if (error) return showToast("Error al borrar: " + error.message);
+
+  showToast("Entrada borrada");
+  state.currentArticuloId = null;
+  await loadAppData();
+  renderAll();
+  const dest = state.prevViewBeforeArticulo === "modulo" && state.currentModuloId ? "modulo" : "comunidad";
+  switchView(dest);
+  if (dest === "modulo") {
+    const mod = state.modulos.find((m) => m.id === state.currentModuloId);
+    if (mod) renderModuloDetalle(mod);
   }
 }
 
